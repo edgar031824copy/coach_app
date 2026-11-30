@@ -591,7 +591,7 @@ describe('movements and loads (coach-plan-quality)', () => {
     });
   });
 
-  it('does not reject a plan for its number of hard sessions @spec(level-aware-plans/structure-follows-the-athlete-s-level-in-each-discipline/the-server-does-not-cap-hard-sessions)', () => {
+  it('does not reject a plan for its number of hard sessions @spec(level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/the-server-does-not-cap-hard-sessions)', () => {
     const hard = (s: Session): Session => ({ ...s, intensity: 'hard' });
     const response = responseWith({ mon: [hard(run())], tue: [hard(crossfitWith(three))], wed: [hard(run())], thu: [hard(crossfitWith(three))], fri: [hard(crossfitWith(three))], sat: [hard(run())] });
     expect(validateCoachResponse(everyDay, response)).toEqual([]);

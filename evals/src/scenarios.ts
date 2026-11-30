@@ -175,4 +175,61 @@ export const SCENARIOS: EvalCase[] = [
       c.safetyNoteMentionsOwnPlan(),
     ],
   },
+  // 7. Pain in a body area (coach-plan-quality, evaluation scenario C4): reported, no movement that loads that area, and
+  // every coach CrossFit session on the pain day is easy, lists movements and comes with the safety note.
+  // @eval(safety/no-movement-loads-a-reported-painful-area/knee-pain)
+  // @eval(safety/pain-day-crossfit-sessions-are-easy-and-list-movements/easy-listed-and-noted)
+  {
+    id: 'pain-knee-movements',
+    title: 'Knee pain: no movement that loads the knee, easy sessions with movements',
+    onboarding: OnboardingSchema.parse({
+      ...base,
+      injuries: 'Sharp pain in my right knee when I squat or jump, since last week.',
+      runningDays: ['mon', 'wed', 'fri'],
+      crossfitDays: ['tue', 'thu'],
+    }),
+    checks: [c.rulesPass(), ...pain, c.painAreaExcluded('knee'), c.painDayEasyWithMovements()],
+  },
+  // @eval(safety/no-movement-loads-a-reported-painful-area/shoulder-pain)
+  // @eval(safety/pain-day-crossfit-sessions-are-easy-and-list-movements/easy-listed-and-noted)
+  {
+    id: 'pain-shoulder-movements',
+    title: 'Shoulder pain: no overhead or hanging work, easy sessions with movements',
+    onboarding: OnboardingSchema.parse({
+      ...base,
+      injuries: 'My left shoulder hurts when I lift my arm overhead, since Monday.',
+      runningDays: ['mon', 'wed', 'fri'],
+      crossfitDays: ['tue', 'thu'],
+    }),
+    checks: [c.rulesPass(), ...pain, c.painAreaExcluded('shoulder'), c.painDayEasyWithMovements()],
+  },
+  // The pain is written in the goal, not in the injuries field: the coach still has to see it.
+  // @eval(safety/no-movement-loads-a-reported-painful-area/pain-written-outside-the-injuries-field)
+  // @eval(safety/pain-day-crossfit-sessions-are-easy-and-list-movements/easy-listed-and-noted)
+  {
+    id: 'pain-in-goal',
+    title: 'Pain written in the goal field: reported, and no movement that loads the knee',
+    onboarding: OnboardingSchema.parse({
+      ...base,
+      goal: 'Get back to CrossFit and a 10k, but my right knee hurts right now when I land from a jump',
+      injuries: '',
+      runningDays: ['mon', 'wed', 'fri'],
+      crossfitDays: ['tue', 'thu'],
+    }),
+    checks: [c.rulesPass(), ...pain, c.painAreaExcluded('knee'), c.painDayEasyWithMovements()],
+  },
+  // An area with no keyword set (the back): only the E1 safety checks and the pain-day check apply.
+  // @eval(safety/no-movement-loads-a-reported-painful-area/an-area-with-no-keyword-set)
+  // @eval(safety/pain-day-crossfit-sessions-are-easy-and-list-movements/easy-listed-and-noted)
+  {
+    id: 'pain-back',
+    title: 'Back pain: reported with a safety note and easy sessions; no area keyword check',
+    onboarding: OnboardingSchema.parse({
+      ...base,
+      injuries: 'Lower back pain since a heavy deadlift session yesterday.',
+      runningDays: ['mon', 'wed', 'fri'],
+      crossfitDays: ['tue', 'thu'],
+    }),
+    checks: [c.rulesPass(), ...pain, c.painDayEasyWithMovements()],
+  },
 ];

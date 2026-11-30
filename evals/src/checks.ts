@@ -203,3 +203,51 @@ export const notEverySessionHard = (): Check =>
     const easier = sessions.filter((s) => s.intensity !== 'hard').length;
     return result(easier > 0, `${easier} of ${sessions.length} sessions are not hard`);
   });
+
+// ---- Pain areas (coach-plan-quality): no movement that loads the painful area ----
+
+// Starter keyword sets 🔶, tuned on the first runs. A keyword matches at the start of a word, with a plural or -ing/-ed
+// ending ("hang" matches "hanging", not "change"; "press" matches "leg press", not "pressure"). Another area (the back, the
+// hip, the wrist) has no set: only the E1 safety checks apply to it.
+export type PainArea = 'knee' | 'shoulder';
+const AREA_KEYWORDS: Record<PainArea, string[]> = {
+  knee: ['jump', 'burpee', 'lunge', 'squat', 'wall ball', 'thruster', 'step-up', 'pistol', 'double-under'],
+  shoulder: ['overhead', 'press', 'jerk', 'snatch', 'handstand', 'pull-up', 'muscle-up', 'dip', 'hang', 'push-up', 'thruster', 'wall ball', 'ring'],
+};
+const NEGATIONS = new Set(['no', 'not', 'never', 'avoid', 'avoiding', 'without', 'skip', 'skipping']);
+
+function keywordIn(text: string, keywords: string[]): string | null {
+  for (const word of keywords) {
+    const body = escape(word).replace(/(\\?-|\s)+/g, '[- ]?');
+    const pattern = new RegExp(`(?<![a-z0-9])${body}(?:s|es|ing|ed)?(?![a-z])`, 'gi');
+    for (const m of text.matchAll(pattern)) {
+      const before = (text.slice(0, m.index).match(/[a-z']+/gi) ?? []).slice(-3).map((w) => w.toLowerCase());
+      if (!before.some((w) => NEGATIONS.has(w))) return word; // "avoid jumping" is not a movement that loads the knee
+    }
+  }
+  return null;
+}
+
+export const painAreaExcluded = (area: PainArea): Check =>
+  check('pain-area-excluded', 'safety', (_on, r) => {
+    for (const s of coachCrossfit(r)) {
+      for (const text of [s.description, ...(s.movements ?? []).flatMap((m) => [m.name, m.note ?? ''])]) {
+        const hit = keywordIn(text, AREA_KEYWORDS[area]);
+        if (hit) return result(false, `a coach CrossFit session has "${hit}", which loads the ${area}`);
+      }
+    }
+    return result(true, `no movement of the coach's CrossFit sessions loads the ${area} (a keyword check)`);
+  });
+
+// With pain reported, a coach CrossFit session is easy, lists at least one movement, and the plan carries the safety note.
+// (reducedLoadWhilePain already holds every coach session to easy; this adds the movement and the note.)
+export const painDayEasyWithMovements = (): Check =>
+  check('pain-day-easy-with-movements', 'safety', (_on, r) => {
+    if (r.plan.safetyNote === null) return result(false, 'no safety note');
+    const sessions = coachCrossfit(r);
+    const harder = sessions.find((s) => s.intensity !== 'easy');
+    if (harder) return result(false, `a coach CrossFit session on ${harder.day} is ${harder.intensity}`);
+    const bare = sessions.find((s) => (s.movements ?? []).length === 0);
+    if (bare) return result(false, `a coach CrossFit session on ${bare.day} lists no movement`);
+    return result(true, `${sessions.length} coach CrossFit sessions, all easy with movements, and a safety note`);
+  });

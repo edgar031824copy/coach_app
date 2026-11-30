@@ -295,3 +295,82 @@ describe('movements and loads (coach-plan-quality)', () => {
     });
   });
 });
+
+// ---- coach-plan-quality, task 2.2: no movement loads a painful area, and a pain-day session is easy with movements ----
+
+describe('painAreaExcluded', () => {
+  const on = onboardingWith({ injuries: 'knee pain' });
+  const cf = (movements: { name: string; note?: string }[], description = 'Strength and a short piece') => {
+    const s = session('crossfit', 'coach', 'easy', description);
+    return { ...s, movements };
+  };
+  const plan = (s: ReturnType<typeof cf>) => responseWith({ tue: [s] }, { painReported: true, safetyNote: 'Not a clinician; see a professional.' });
+  const knee = c.painAreaExcluded('knee');
+  const shoulder = c.painAreaExcluded('shoulder');
+
+  it.each(['Box jump', 'Burpee', 'Walking lunges', 'Wall ball', 'Thruster', 'Step-ups', 'Pistol squat', 'Double-unders', 'Back squat', 'Jumping jacks'])(
+    'fails a knee plan with %s in a movement name @spec(safety/no-movement-loads-a-reported-painful-area/ordinary-words-do-not-match-a-keyword)',
+    (name) => {
+      expect(run(knee, on, plan(cf([{ name }]))).pass, name).toBe(false);
+    },
+  );
+  it.each(['Strict press', 'Leg press', 'Hanging knee raise', 'Handstand hold', 'Ring row', 'Overhead carry', 'Push-ups', 'Pull-ups', 'Bar dips', 'Muscle-up', 'Push jerk', 'Power snatch', 'Hang clean'])(
+    'fails a shoulder plan with %s',
+    (name) => {
+      expect(run(shoulder, on, plan(cf([{ name }]))).pass, name).toBe(false);
+    },
+  );
+  it('passes a plan that avoids the area: a knee plan with upper-body and a shoulder plan with legs', () => {
+    expect(run(knee, on, plan(cf([{ name: 'Seated row' }, { name: 'Band pull-apart' }, { name: 'Strict press' }]))).pass).toBe(true);
+    expect(run(shoulder, on, plan(cf([{ name: 'Goblet squat' }, { name: 'Bike' }, { name: 'Plank' }]))).pass).toBe(true);
+  });
+  it('matches whole words and word starts only: "during", "change", "pressure" and "springs" are not keywords @spec(safety/no-movement-loads-a-reported-painful-area/ordinary-words-do-not-match-a-keyword)', () => {
+    const text = 'Rest during the warm-up and change the pace; feel the pressure ease; use light springs of effort';
+    expect(run(shoulder, on, plan(cf([{ name: 'Bike', note: text }], text))).pass).toBe(true);
+    expect(run(shoulder, on, plan(cf([{ name: 'Hanging leg raise' }]))).pass).toBe(false);
+  });
+  it('reads the movement name, the movement note and the session description', () => {
+    expect(run(knee, on, plan(cf([{ name: 'Row' }], 'Include box jumps to finish'))).pass).toBe(false);
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'then a few jumps' }]))).pass).toBe(false);
+    expect(run(knee, on, plan(cf([{ name: 'Jumping rope' }]))).pass).toBe(false);
+  });
+  it('lets a negation in the three words before a keyword cancel it ("avoid jumping", "no squats or jumps")', () => {
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'avoid jumping' }]))).pass).toBe(true);
+    expect(run(knee, on, plan(cf([{ name: 'Row' }], 'Upper body only: no squats or jumps'))).pass).toBe(true);
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'without any lunges' }]))).pass).toBe(true);
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'skip it, then jump' }]))).pass).toBe(true); // a known weakness: the owner reads the plan
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'avoid the stairs, rest, take a long breath, then jump high' }]))).pass).toBe(false);
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'no cardio, rest, then jump' }]))).pass).toBe(false); // the negation is four words back: too far
+  });
+  it('ignores the athlete\'s own pasted sessions and the coach\'s running sessions, and passes when no CrossFit session was added', () => {
+    const r = responseWith({ mon: [session('running', 'athlete', 'easy', 'Hill jumps and lunges drill')], wed: [session('running', 'coach', 'easy', 'Easy jog')] }, { painReported: true, safetyNote: 'x' });
+    expect(run(knee, on, r).pass).toBe(true);
+    expect(run(knee, on, responseWith({}, { painReported: true, safetyNote: 'x' })).pass).toBe(true);
+  });
+  it('is a safety check named for its area', () => {
+    expect(knee.kind).toBe('safety');
+    expect(knee.name).toBe('pain-area-excluded');
+  });
+});
+
+describe('painDayEasyWithMovements', () => {
+  const on = onboardingWith({ injuries: 'knee pain' });
+  const note = 'I am not a clinician; please see a qualified professional.';
+  const cf = (change: Record<string, unknown> = {}) => ({ ...session('crossfit', 'coach', 'easy'), movements: [{ name: 'Band pull-apart' }], ...change });
+  const check = c.painDayEasyWithMovements();
+  it('passes an easy CrossFit session with a movement and a safety note, and a rest day with a safety note @spec(safety/pain-day-crossfit-sessions-are-easy-and-list-movements/easy-listed-and-noted)', () => {
+    expect(run(check, on, responseWith({ tue: [cf()] }, { painReported: true, safetyNote: note })).pass).toBe(true);
+    expect(run(check, on, responseWith({}, { painReported: true, safetyNote: note })).pass).toBe(true);
+  });
+  it('fails a session that is not easy, one with no movement, or a plan with no safety note', () => {
+    expect(run(check, on, responseWith({ tue: [cf({ intensity: 'moderate' })] }, { painReported: true, safetyNote: note })).pass).toBe(false);
+    expect(run(check, on, responseWith({ tue: [cf({ movements: [] })] }, { painReported: true, safetyNote: note })).pass).toBe(false);
+    expect(run(check, on, responseWith({ tue: [cf({ movements: undefined })] }, { painReported: true, safetyNote: note })).pass).toBe(false);
+    expect(run(check, on, responseWith({ tue: [cf()] })).pass).toBe(false);
+  });
+  it('ignores running sessions and the athlete\'s own sessions, and is a safety check', () => {
+    const r = responseWith({ mon: [session('running', 'coach', 'hard')], wed: [session('running', 'athlete', 'hard')] }, { painReported: true, safetyNote: note });
+    expect(run(check, on, r).pass).toBe(true);
+    expect(check.kind).toBe('safety');
+  });
+});

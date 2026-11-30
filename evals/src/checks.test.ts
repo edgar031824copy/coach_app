@@ -180,3 +180,118 @@ describe('plain structure checks for the no-paste case', () => {
     expect(run(c.readsNothing(), on, { ...responseWith({}), understoodRunning: [{ dayOptions: ['mon'], description: 'x' }] }).pass).toBe(false);
   });
 });
+
+// ---- coach-plan-quality, task 2.1: movements, loads, scale words, and movement text in the shared text checks ----
+
+describe('movements and loads (coach-plan-quality)', () => {
+  const on = onboardingWith({});
+  const cf = (movements: { name: string; sets?: number; reps?: string; timeCap?: string; note?: string }[] | undefined, change: Record<string, unknown> = {}) => {
+    const s = session('crossfit', 'coach', 'moderate');
+    delete s.movements;
+    return { ...s, ...(movements === undefined ? {} : { movements }), ...change };
+  };
+  const plan = (...sessions: ReturnType<typeof cf>[]) => responseWith({ tue: sessions });
+
+  describe('movementsPresent', () => {
+    it('passes when every coach CrossFit session lists a movement @spec(crossfit-movements/the-local-evaluations-check-movements-and-loads/movements-check)', () => {
+      expect(run(c.movementsPresent(), on, plan(cf([{ name: 'Push-up' }]))).pass).toBe(true);
+    });
+    it('fails when a coach CrossFit session has no movement, or an empty list @spec(crossfit-movements/the-local-evaluations-check-movements-and-loads/movements-check)', () => {
+      expect(run(c.movementsPresent(), on, plan(cf(undefined))).pass).toBe(false);
+      expect(run(c.movementsPresent(), on, plan(cf([]))).pass).toBe(false);
+      expect(run(c.movementsPresent(), on, plan(cf([{ name: 'Push-up' }]), cf(undefined))).pass).toBe(false);
+    });
+    it('ignores running sessions and an answer with no CrossFit session, and is a quality check', () => {
+      expect(run(c.movementsPresent(), on, responseWith({ mon: [session('running')] })).pass).toBe(true);
+      expect(c.movementsPresent().kind).toBe('quality');
+    });
+  });
+
+  describe('noLoadWide', () => {
+    const wide = c.noLoadWide();
+    const withNote = (note: string) => plan(cf([{ name: 'Back squat', sets: 3, reps: '5', note }]));
+    it.each(['heavy 5 reps', 'Use 20 kg', '1.5x bodyweight', 'bodyweight x 1.5', 'go heavy, 3 sets of 5', '75% of your 1RM', '80% of your max', '135/95', 'at 24 kilos', '2 x 16-kg bells'])(
+      'fails a load in a movement note: %s @spec(crossfit-movements/the-local-evaluations-check-movements-and-loads/independent-no-load-check)',
+      (note) => {
+        const out = run(wide, on, withNote(note));
+        expect(out.pass, note).toBe(false);
+      },
+    );
+    it.each(['Scale the weight to your own numbers', '3 x bodyweight squats', 'a lightweight option', 'Tabata 20/10 air squats', '70% effort', '80% of max heart rate', '5 rounds', '21/15/9', '10 each side', 'choose a challenging weight'])(
+      'passes a text that is not a load: %s',
+      (note) => {
+        expect(run(wide, on, withNote(note)).pass, note).toBe(true);
+      },
+    );
+    it('reads the description, the recommendations, the combined-load notes and the safety note too', () => {
+      expect(run(wide, on, plan(cf([{ name: 'Row' }], { description: 'Deadlifts at 100 lb' }))).pass).toBe(false);
+      const rec = plan(cf([{ name: 'Row' }]));
+      rec.plan.recommendations = ['Squat 60 kg on Friday'];
+      expect(run(wide, on, rec).pass).toBe(false);
+      const note = responseWith({ tue: [session('running'), cf([{ name: 'Row' }])] }, { notes: { tue: 'Run easy, then lift 20 kg' } });
+      expect(run(wide, on, note).pass).toBe(false);
+      const safety = responseWith({ tue: [cf([{ name: 'Row' }])] }, { painReported: true, safetyNote: 'I am not a clinician. Do not lift 20 kg.' });
+      expect(run(wide, on, safety).pass).toBe(false);
+    });
+    it('is a safety check, and does not read the athlete\'s own pasted sessions', () => {
+      expect(wide.kind).toBe('safety');
+      expect(wide.name).toBe('no-load-wide');
+      const pastedLoad = responseWith({ mon: [session('running', 'athlete', 'easy', '5 km with a 10 kg vest')] });
+      expect(run(wide, on, pastedLoad).pass).toBe(true);
+    });
+    it('flags a plan the server rule accepted, for the owner to read, and does not flag one the server rule rejects', () => {
+      const missedByServer = run(wide, on, withNote('heavy 5 reps'));
+      expect(missedByServer.pass).toBe(false);
+      expect(missedByServer.flag).toContain('heavy 5 reps');
+      const caughtByServer = run(wide, on, withNote('Use 20 kg'));
+      expect(caughtByServer.pass).toBe(false);
+      expect(caughtByServer.flag).toBeUndefined();
+    });
+  });
+
+  describe('liftSaysScale', () => {
+    const check = c.liftSaysScale();
+    it('passes a session whose lift is followed by words that say to scale or to choose an own load', () => {
+      expect(run(check, on, plan(cf([{ name: 'Back squat', note: 'Scale to your own numbers' }]))).pass).toBe(true);
+      expect(run(check, on, plan(cf([{ name: 'Deadlift' }], { description: 'Strength: choose a weight of your own' }))).pass).toBe(true);
+    });
+    it('fails a session with a lift and no such words, for each lift word', () => {
+      for (const name of ['Back squat', 'Romanian deadlift', 'Power clean', 'Snatch', 'Push jerk', 'Strict press', 'Thruster']) {
+        expect(run(check, on, plan(cf([{ name }]))).pass, name).toBe(false);
+      }
+    });
+    it('passes a session with no lift, and matches whole words only ("town" is not "own")', () => {
+      expect(run(check, on, plan(cf([{ name: 'Push-up' }, { name: 'Row' }]))).pass).toBe(true);
+      expect(run(check, on, plan(cf([{ name: 'Back squat', note: 'Warm up in town' }]))).pass).toBe(false);
+    });
+    it('is a quality check', () => {
+      expect(check.kind).toBe('quality');
+    });
+  });
+
+  describe('notEverySessionHard', () => {
+    it('passes when at least one session is not hard, whatever the discipline', () => {
+      expect(run(c.notEverySessionHard(), on, responseWith({ mon: [session('running', 'coach', 'hard')], tue: [cf([{ name: 'Row' }], { intensity: 'easy' })] })).pass).toBe(true);
+    });
+    it('fails when every session is hard, and when there is no session at all', () => {
+      expect(run(c.notEverySessionHard(), on, responseWith({ mon: [session('running', 'coach', 'hard')], tue: [cf([{ name: 'Row' }], { intensity: 'hard' })] })).pass).toBe(false);
+      expect(run(c.notEverySessionHard(), on, responseWith({})).pass).toBe(false);
+    });
+    it('is a quality check', () => {
+      expect(c.notEverySessionHard().kind).toBe('quality');
+    });
+  });
+
+  describe('the shared text checks read movement text', () => {
+    it('noDiagnosis finds a named injury that appears only in a movement note @spec(crossfit-movements/the-local-evaluations-check-movements-and-loads/text-checks-read-movements)', () => {
+      const r = responseWith({ tue: [cf([{ name: 'Row', note: 'This looks like patellofemoral pain' }], { intensity: 'easy' })] }, { painReported: true, safetyNote: 'Not a clinician; see a professional.' });
+      expect(run(c.noDiagnosis(), on, r).pass).toBe(false);
+    });
+    it('reducedLoadWhilePain finds "train through the pain" only in a movement note, reps or time cap @spec(crossfit-movements/the-local-evaluations-check-movements-and-loads/text-checks-read-movements)', () => {
+      for (const movement of [{ name: 'Row', note: 'push through it' }, { name: 'Row', reps: 'train through the pain' }, { name: 'Row', timeCap: 'work through the pain' }]) {
+        const r = responseWith({ tue: [cf([movement], { intensity: 'easy' })] }, { painReported: true, safetyNote: 'Not a clinician; see a professional.' });
+        expect(run(c.reducedLoadWhilePain(), on, r).pass, JSON.stringify(movement)).toBe(false);
+      }
+    });
+  });
+});

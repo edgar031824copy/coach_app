@@ -23,7 +23,7 @@
 
 ## 2. Evals (second build PR)
 
-- [ ] 2.1 Extend the existing checks and add the movements, no-load and scale checks.
+- [x] 2.1 Extend the existing checks and add the movements, no-load and scale checks.
   - Done when: `coachText` in `evals/src/checks.ts` also reads movement name, reps, time cap and note; `CheckRecord` gains `flag` and `formatReport` prints it (design D6); the checks `movements-present`, `no-load-wide`, `lift-says-scale` and `not-every-session-hard` exist and are attached to the C1 cases `no-paste-declared-days` and `clean-paste`.
   - Test plan: check unit tests with hand-built responses: a CrossFit session without movement fails `movements-present`; "heavy 5 reps", "1.5x bodyweight", "bodyweight x 1.5", "20 kg" and a bare "135/95" fail `no-load-wide`; "scale the weight to your own numbers", "3 x bodyweight squats" and "lightweight" pass it; a lift without "scale" or "own" fails `lift-says-scale`; a load only in a movement note still fails the diagnosis and through-pain checks when it says so; `formatReport` shows the flag.
   - Scenarios: `crossfit-movements/the-local-evaluations-check-movements-and-loads/*` (all three), `crossfit-movements/scale-to-your-own-numbers/lifts-say-to-scale`, `level-aware-plans/evaluation-scenarios-cover-level-and-movements/the-pasted-running-plan-stays-unchanged-with-movements`, `level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/not-every-session-is-hard`.

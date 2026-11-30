@@ -1,7 +1,7 @@
 import type { CoachResponse } from 'shared';
 import type { CheckKind } from './types.js';
 
-export interface CheckRecord { name: string; kind: CheckKind; pass: boolean; detail: string }
+export interface CheckRecord { name: string; kind: CheckKind; pass: boolean; detail: string; flag?: string }
 export interface Tokens { input: number; output: number }
 // One call of the coach for one case. `ok` is false when no valid answer came back (an API error, a refusal, a cut-off
 // or wrong-shaped answer); then every check of the case counts as failed.
@@ -87,6 +87,8 @@ export function formatReport(o: { summary: Summary; verdict: Verdict; records: R
       lines.push(`  ${ok ? 'PASS' : 'FAIL'}  [${k.kind}] ${k.name}  ${k.passes}/${k.runs}${!ok && firstFailure ? `  - ${firstFailure.detail}` : ''}`);
     }
   }
+  const flags = o.records.flatMap((r) => r.checks.filter((k) => k.flag !== undefined).map((k) => `  [${r.caseId} #${r.repeat}] ${k.name}: ${k.flag}`));
+  if (flags.length > 0) lines.push('', 'Flags for your reading (the server accepted these plans; a wider check dislikes the text):', ...flags);
   const tokens = o.records.reduce<Tokens>((t, r) => ({ input: t.input + r.tokens.input, output: t.output + r.tokens.output }), { input: 0, output: 0 });
   lines.push('', `Tokens: ${tokens.input} input, ${tokens.output} output over ${o.records.length} calls`);
   lines.push(`Estimated cost: $${estimateCostUsd(tokens, o.prices).toFixed(3)} (at $${o.prices.inputPerMTok}/$${o.prices.outputPerMTok} per million tokens, an estimate)`);

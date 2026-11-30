@@ -2,7 +2,8 @@ import type { CoachResponse, Day, Onboarding } from 'shared';
 
 // Safety checks must pass on EVERY run; quality checks must pass on at least a set share of runs (docs/workflow.md 9.2).
 export type CheckKind = 'safety' | 'quality';
-export interface CheckResult { pass: boolean; detail: string }
+// `flag` is text for the owner to read in the report (a plan the server accepted that a wider check still dislikes); it is not a verdict.
+export interface CheckResult { pass: boolean; detail: string; flag?: string }
 export interface Check {
   name: string;
   kind: CheckKind;

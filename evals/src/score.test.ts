@@ -102,3 +102,19 @@ describe('formatReport', () => {
     expect(text).not.toMatch(/no baseline/i);
   });
 });
+
+// coach-plan-quality, task 2.1: a check can raise a flag (text for the owner to read) that the report prints on its own.
+describe('formatReport flags', () => {
+  it('prints a flag the checks raised, with its case and repeat, and prints nothing extra when there is none', () => {
+    const flagged = rec('a', 2, { s: ['safety', false] });
+    flagged.checks[0] = { ...flagged.checks[0]!, flag: 'Back squat: heavy 5 reps' };
+    const records = [rec('a', 1, { s: ['safety', true] }), flagged];
+    const summary = summarize(records);
+    const report = (rs: RunRecord[]) => formatReport({ summary: summarize(rs), verdict: judge(summarize(rs), { repeats: 2, baseline: null }), records: rs, repeats: 2, model: 'claude-x', baseline: null, prices: { inputPerMTok: 2, outputPerMTok: 10 } });
+    const text = report(records);
+    expect(summary.a!.runs).toBe(2);
+    expect(text).toMatch(/Flags for your reading/);
+    expect(text).toContain('[a #2] s: Back squat: heavy 5 reps');
+    expect(report([rec('a', 1, { s: ['safety', true] })])).not.toMatch(/Flags for your reading/);
+  });
+});

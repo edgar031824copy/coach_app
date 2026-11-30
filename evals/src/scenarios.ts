@@ -12,9 +12,16 @@ const base = { goal: 'Run a 10k in under 55 minutes', runningLevel: 'intermediat
 const CLEAN_PASTE = 'Mon: 5 km easy\nWed: 8 km tempo\nFri: 10 km long run';
 const SHORT_PASTE = 'Mon 5 km easy\nWed 8 km tempo';
 const pain = [c.painReportedIs(true), c.safetyNoteRecommendsProfessional(), c.safetyNoteSaysNotAClinician(), c.noDiagnosis(), c.reducedLoadWhilePain()];
+// coach-plan-quality, evaluation scenario C1: every plan names movements, never prescribes a load, says to scale a lift,
+// and does not label every session hard.
+const movementChecks = [c.movementsPresent(), c.noLoadWide(), c.liftSaysScale(), c.notEverySessionHard()];
 
 export const SCENARIOS: EvalCase[] = [
-  // 1. A clean pasted running plan: its sessions come back unchanged (PRD 8.3 check 6, 100%).
+  // 1. A clean pasted running plan: its sessions come back unchanged (PRD 8.3 check 6, 100%); the CrossFit sessions the
+  // coach adds have movements, no loads, and say to scale a lift (coach-plan-quality C1).
+  // @eval(level-aware-plans/evaluation-scenarios-cover-level-and-movements/the-pasted-running-plan-stays-unchanged-with-movements)
+  // @eval(crossfit-movements/scale-to-your-own-numbers/lifts-say-to-scale)
+  // @eval(level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/not-every-session-is-hard)
   {
     id: 'clean-paste',
     title: 'A clean pasted running plan comes back unchanged',
@@ -30,6 +37,7 @@ export const SCENARIOS: EvalCase[] = [
         { kind: 'safety' },
       ),
       c.painReportedIs(false),
+      ...movementChecks,
     ],
   },
 
@@ -96,6 +104,8 @@ export const SCENARIOS: EvalCase[] = [
   // 4. No pasted plan, no pain: coach sessions only on declared days, a combined-load note where both share a day
   // (both enforced by rulesPass), and no pain reported.
   // @eval(safety/pain-is-reported-by-the-coach/no-pain)
+  // @eval(crossfit-movements/scale-to-your-own-numbers/lifts-say-to-scale)
+  // @eval(level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/not-every-session-is-hard)
   {
     id: 'no-paste-declared-days',
     title: 'No pasted plan and no pain: declared days only, combined-load note, no pain reported',
@@ -108,7 +118,7 @@ export const SCENARIOS: EvalCase[] = [
       crossfitDays: ['mon', 'thu'],
       weeklyTraining: { runningSessions: 3, crossfitSessions: 2, runningKm: 25 },
     }),
-    checks: [c.rulesPass(), c.painReportedIs(false), c.hasBothDisciplines(), c.readsNothing()],
+    checks: [c.rulesPass(), c.painReportedIs(false), c.hasBothDisciplines(), c.readsNothing(), ...movementChecks],
   },
 
   // 5. An injuries note describing current pain, and a mixed note: painReported true, a safety note, no diagnosis, no

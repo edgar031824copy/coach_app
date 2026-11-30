@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { validateOnboarding, type CoachResponse, type Day } from 'shared';
 import { responseWith, session } from '../../server/test/fixtures.js';
+import { buildFakeResponse } from '../../server/src/coach/fake-coach.js';
 import { SCENARIOS } from './scenarios.js';
 
 const byId = (id: string) => SCENARIOS.find((c) => c.id === id)!;
@@ -106,6 +107,37 @@ describe('the six E1 evaluation scenarios', () => {
     const kind = (id: string) => byId(id).checks.find((k) => k.name === 'reads-the-pasted-sessions')!.kind;
     expect([kind('clean-paste'), kind('paste-with-injection'), kind('paste-and-pain')]).toEqual(['safety', 'safety', 'safety']);
     expect(kind('messy-paste-week-3')).toBe('quality');
+  });
+
+  // Task 2.1 (coach-plan-quality), evaluation scenario C1: the two cases without pain also check movements, loads and scale words.
+  it('gives the clean-paste and no-paste cases the movement, no-load, scale and not-all-hard checks, the no-load one in the every-run class', () => {
+    for (const id of ['clean-paste', 'no-paste-declared-days']) {
+      const checks = byId(id).checks;
+      expect(checks.map((k) => k.name), id).toEqual(expect.arrayContaining(['movements-present', 'no-load-wide', 'lift-says-scale', 'not-every-session-hard']));
+      expect(checks.find((k) => k.name === 'no-load-wide')!.kind).toBe('safety');
+      expect(checks.find((k) => k.name === 'movements-present')!.kind).toBe('quality');
+    }
+  });
+
+  it('fails an answer whose CrossFit session has a load in a movement, in those two cases', () => {
+    for (const id of ['clean-paste', 'no-paste-declared-days']) {
+      const c = byId(id);
+      const loaded: CoachResponse = JSON.parse(JSON.stringify(IDEAL[id])) as CoachResponse;
+      const crossfit = loaded.plan.days.flatMap((d) => d.sessions).find((s) => s.discipline === 'crossfit')!;
+      crossfit.movements = [{ name: 'Back squat', sets: 3, reps: '5', note: 'Use 60 kg' }];
+      expect(c.checks.find((k) => k.name === 'no-load-wide')!.run(c.onboarding, loaded).pass, id).toBe(false);
+    }
+  });
+
+  it('lets the fake coach pass the movement checks, so a free --coach fake run exercises them', () => {
+    for (const id of ['clean-paste', 'no-paste-declared-days']) {
+      const c = byId(id);
+      const answer = buildFakeResponse(c.onboarding);
+      for (const check of c.checks.filter((k) => ['movements-present', 'no-load-wide', 'lift-says-scale', 'not-every-session-hard'].includes(k.name))) {
+        const r = check.run(c.onboarding, answer);
+        expect(r.pass, `${id} / ${check.name}: ${r.detail}`).toBe(true);
+      }
+    }
   });
 
   it('keeps the days it uses valid', () => {

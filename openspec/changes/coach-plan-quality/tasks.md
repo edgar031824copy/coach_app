@@ -4,7 +4,7 @@
   - Done when: `shared/` exports `MovementSchema` and the optional `movements` list on `SessionSchema` as structural shapes only (design D1); the response format built from the schema is accepted by the SDK helper with the optional field, or the `nullish()` fallback of design D1 is applied and noted; `npm run typecheck` and the existing tests still pass.
   - Test plan: schema tests: a session with a valid list and an old session without the field both parse; a real-SDK test with a fake `fetch` (as in E1) shows the request format builds and a response with `movements` parses.
   - Scenarios: `crossfit-movements/a-crossfit-session-can-list-movements/an-old-plan-still-loads`.
-- [ ] 1.2 Add the load rule.
+- [x] 1.2 Add the load rule.
   - Done when: `server/src/validation/load-rule.ts` exports `findLoad(text)` as in design D3; every example of the spec's rejected and accepted scenarios is a table test; the known misses are a comment and a test that documents them.
   - Test plan: table tests with every spec example plus glued units ("60kg", "135lb", "20#"), "80% of your 1RM", "70% of your 5RM", "1.5 x body weight", "2x bodyweight.", "3 x bodyweight squats", "135/95 thrusters", "Tabata 20/10 air squats", "40/20 Tabata", "21/15/9", "Workout #2", "2 kilometers", "5 km", "80% of max heart rate", "% of 5k pace"; a mutation check that removing each pattern fails at least one test.
   - Scenarios: `crossfit-movements/no-text-the-coach-writes-prescribes-a-load/a-percentage-of-a-max-or-of-bodyweight`, `.../a-bodyweight-multiplier-or-a-barbell-pair`, `.../numbers-that-are-not-loads-are-accepted`.

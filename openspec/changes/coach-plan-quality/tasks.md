@@ -8,7 +8,7 @@
   - Done when: `server/src/validation/load-rule.ts` exports `findLoad(text)` as in design D3; every example of the spec's rejected and accepted scenarios is a table test; the known misses are a comment and a test that documents them.
   - Test plan: table tests with every spec example plus glued units ("60kg", "135lb", "20#"), "80% of your 1RM", "70% of your 5RM", "1.5 x body weight", "2x bodyweight.", "3 x bodyweight squats", "135/95 thrusters", "Tabata 20/10 air squats", "40/20 Tabata", "21/15/9", "Workout #2", "2 kilometers", "5 km", "80% of max heart rate", "% of 5k pace"; a mutation check that removing each pattern fails at least one test.
   - Scenarios: `crossfit-movements/no-text-the-coach-writes-prescribes-a-load/a-percentage-of-a-max-or-of-bodyweight`, `.../a-bodyweight-multiplier-or-a-barbell-pair`, `.../numbers-that-are-not-loads-are-accepted`.
-- [ ] 1.3 Give the fake coach movements and update every existing fixture (this task adds no rule yet, so the suite stays green).
+- [x] 1.3 Give the fake coach movements and update every existing fixture (this task adds no rule yet, so the suite stays green).
   - Done when: the fake coach returns 2 to 4 movements, no loads, for every CrossFit session it adds and can be scripted to the bad shapes of 1.4 (no movements, a load in each field, movements on a running session, 9 movements, an empty name, sets of 0); every existing server, client, e2e and eval test fixture that has a coach CrossFit session gets movements.
   - Test plan: fake-coach tests that its output passes the validator as it is today; `npm run typecheck`, `npm run lint`, `npm test`.
   - Scenarios: none directly: the double behind the scenarios tagged in 1.4.

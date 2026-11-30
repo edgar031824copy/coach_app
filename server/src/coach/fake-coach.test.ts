@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { CoachResponseSchema, type Day } from 'shared';
+import { CoachResponseSchema, type Day, type Session } from 'shared';
 import { createFakeCoach } from './fake-coach.js';
 import { validateCoachResponse } from '../validation/coach-response.js';
-import { ALL_DAYS, onboardingWith } from '../../test/fixtures.js';
+import { findLoad } from '../validation/load-rule.js';
+import { ALL_DAYS, onboardingWith, session } from '../../test/fixtures.js';
 
 const ctx = { today: '2026-11-13' };
 const coach = createFakeCoach();
@@ -70,6 +71,55 @@ describe('fake coach: no pasted plan', () => {
     const a = await run({ runningDays: ['mon', 'wed'], crossfitDays: ['tue'] });
     const b = await run({ runningDays: ['mon', 'wed'], crossfitDays: ['tue'] });
     expect(a.response).toEqual(b.response);
+  });
+});
+
+// Task 1.3 (coach-plan-quality): the fake coach answers like the real one will: movements on every CrossFit session it
+// adds, none on any other, and never a load. Every test that runs it, the browser tests included, then sees movements.
+describe('fake coach: movements', () => {
+  const texts = (s: Session) => [s.description, ...(s.movements ?? []).flatMap((m) => [m.name, m.reps ?? '', m.timeCap ?? '', m.note ?? ''])];
+
+  it('gives every CrossFit session it adds two to four named movements', async () => {
+    for (const injuries of ['', 'sore left knee']) {
+      const { response } = await run({ runningDays: ['mon', 'wed'], crossfitDays: ['tue', 'thu', 'sat'], injuries });
+      const crossfitSessions = response.plan.days.flatMap((d) => d.sessions).filter((s) => s.discipline === 'crossfit');
+      expect(crossfitSessions).toHaveLength(3);
+      for (const s of crossfitSessions) {
+        expect(s.movements?.length, injuries).toBeGreaterThanOrEqual(2);
+        expect(s.movements?.length, injuries).toBeLessThanOrEqual(4);
+        for (const m of s.movements ?? []) expect(m.name.trim()).not.toBe('');
+      }
+    }
+  });
+
+  it('gives no movements to a running session, from the coach or from the paste', async () => {
+    const { response } = await run({ existingRunningPlan: 'Week 1: Mon 5 km easy, Wed 8 km tempo', crossfitDays: ['tue'] });
+    const running = response.plan.days.flatMap((d) => d.sessions).filter((s) => s.discipline === 'running');
+    expect(running.length).toBeGreaterThan(0);
+    for (const s of running) expect(s.movements).toBeUndefined();
+    const plain = (await run({ runningDays: ['mon'], crossfitDays: [] })).response;
+    for (const s of plain.plan.days.flatMap((d) => d.sessions)) expect(s.movements).toBeUndefined();
+  });
+
+  it('never writes a load', async () => {
+    const { response } = await run({ crossfitDays: ALL_DAYS });
+    for (const s of response.plan.days.flatMap((d) => d.sessions)) for (const text of texts(s)) expect(findLoad(text), text).toBeNull();
+  });
+
+  it('gives the same movements for the same input', async () => {
+    const a = await run({ crossfitDays: ['tue', 'fri'] });
+    const b = await run({ crossfitDays: ['tue', 'fri'] });
+    expect(a.response.plan.days.map((d) => d.sessions)).toEqual(b.response.plan.days.map((d) => d.sessions));
+  });
+});
+
+// The builder the server tests use: a coach CrossFit session carries movements unless a test asks otherwise.
+describe('test fixture session()', () => {
+  it('adds movements to a coach CrossFit session only', () => {
+    expect(session('crossfit').movements?.length).toBeGreaterThanOrEqual(1);
+    expect(session('crossfit', 'athlete').movements).toBeUndefined();
+    expect(session('running').movements).toBeUndefined();
+    expect(session('running', 'athlete').movements).toBeUndefined();
   });
 });
 

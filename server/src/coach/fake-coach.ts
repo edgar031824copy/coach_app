@@ -1,4 +1,4 @@
-import type { CoachResponse, Day, Onboarding, PlanDay, Session } from 'shared';
+import type { CoachResponse, Day, Movement, Onboarding, PlanDay, Session } from 'shared';
 import type { CoachClient } from './types.js';
 
 // The fake coach (design.md Decision 3, task 6.0): a rule-based stand-in for the model, selected by COACH_MODE=fake.
@@ -15,7 +15,20 @@ const SAFETY_NOTE =
 const COMBINED_NOTE = 'Two sessions today: keep the run easy and leave a few hours before CrossFit.';
 
 const run = (description: string, source: Session['source']): Session => ({ discipline: 'running', description, intensity: 'easy', source });
-const crossfit = (): Session => ({ discipline: 'crossfit', description: 'CrossFit class (fake coach)', intensity: 'moderate', source: 'coach' });
+// Three fixed movement lists, taken in turn by the CrossFit sessions of a plan (deterministic). Like the real coach's
+// answers they name sets and reps or a time cap and never write a load: the athlete scales to their own numbers.
+const MOVEMENT_LISTS: Movement[][] = [
+  [{ name: 'Goblet squat', sets: 3, reps: '10', note: 'Scale to your own numbers' }, { name: 'Push-up', sets: 3, reps: '8-12' }, { name: 'Row', timeCap: '5 min' }],
+  [{ name: 'Romanian deadlift', sets: 3, reps: '8', note: 'Scale to your own numbers' }, { name: 'Ring row', sets: 3, reps: '10' }, { name: 'Plank', sets: 3, timeCap: '45 sec' }],
+  [{ name: 'Air squat', sets: 4, reps: '15' }, { name: 'Dumbbell press', sets: 3, reps: '10', note: 'Choose a weight of your own' }, { name: 'Bike', timeCap: '10 min' }, { name: 'Sit-up', sets: 3, reps: 'max' }],
+];
+const crossfit = (turn: number): Session => ({
+  discipline: 'crossfit',
+  description: 'CrossFit class (fake coach)',
+  intensity: 'moderate',
+  source: 'coach',
+  movements: MOVEMENT_LISTS[turn % MOVEMENT_LISTS.length]!.map((m) => ({ ...m })),
+});
 const easyRun = (): Session => run('Easy run (fake coach)', 'coach');
 
 // ---- Reading the pasted plan (a deliberately simple reader: "<day> <text>" pieces split by comma, semicolon, newline) ----
@@ -53,7 +66,7 @@ export function buildFakeResponse(onboarding: Onboarding): CoachResponse {
 
   const pick = (days: Day[], limit: number | undefined) => ALL_DAYS.filter((d) => days.includes(d)).slice(0, limit);
   if (!pasted) for (const d of pick(onboarding.runningDays, stated?.runningSessions)) sessions.get(d)!.push(easyRun());
-  for (const d of pick(onboarding.crossfitDays, stated?.crossfitSessions)) sessions.get(d)!.push(crossfit());
+  pick(onboarding.crossfitDays, stated?.crossfitSessions).forEach((d, turn) => sessions.get(d)!.push(crossfit(turn)));
 
   // At least one rest day, unless pasted sessions fill the week: free the last day that holds only coach sessions.
   if (ALL_DAYS.every((d) => sessions.get(d)!.length > 0)) {

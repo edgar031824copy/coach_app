@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { CoachResponse, Day } from 'shared';
+import type { CoachResponse, Day, Movement } from 'shared';
 import { isPlanUnreadable, validateCoachResponse, weeklySessionLimit } from './coach-response.js';
 import type { CoachClient } from '../coach/types.js';
 import type { Session } from 'shared';
@@ -440,5 +440,160 @@ describe('safety note when pain is reported', () => {
     expect(rules(validateCoachResponse(withPaste, missingNote))).toEqual(['safety-note-missing']);
     const withNote = responseWith({ mon: [session('running', 'athlete', 'easy', 'Easy 5 km')] }, { painReported: true, safetyNote: NOTE });
     expect(validateCoachResponse(withPaste, withNote)).toEqual([]);
+  });
+});
+
+// ---- coach-plan-quality, task 1.4: movements on CrossFit sessions, and no load in any coach text ----
+
+describe('movements and loads (coach-plan-quality)', () => {
+  const everyDay = onboardingWith();
+  const crossfitWith = (movements: Movement[] | undefined, change: Partial<Session> = {}): Session => {
+    const base = session('crossfit');
+    delete base.movements; // the fixture adds movements; each test below states its own
+    return { ...base, ...(movements === undefined ? {} : { movements }), ...change };
+  };
+  const planWith = (s: Session, extra: Parameters<typeof responseWith>[1] = {}) => responseWith({ tue: [s] }, extra);
+  const check = (s: Session, extra: Parameters<typeof responseWith>[1] = {}) => rules(validateCoachResponse(everyDay, planWith(s, extra)));
+  const three: Movement[] = [{ name: 'Goblet squat', sets: 3, reps: '10' }, { name: 'Push-up', sets: 3, reps: 'max' }, { name: 'Row', timeCap: '5 min' }];
+
+  describe('the movement list', () => {
+    it('accepts a coach CrossFit session with a valid list @spec(crossfit-movements/a-crossfit-session-can-list-movements/a-valid-movement-list-is-accepted)', () => {
+      expect(validateCoachResponse(everyDay, planWith(crossfitWith(three)))).toEqual([]);
+    });
+
+    it.each([[''], ['   ']])('rejects a movement with an empty name (%j) @spec(crossfit-movements/a-crossfit-session-can-list-movements/a-movement-without-a-name-is-rejected)', (name) => {
+      expect(check(crossfitWith([{ name }, ...three]))).toEqual(['movements-invalid']);
+    });
+
+    it.each([[0], [-1], [2.5], [Number.NaN]])('rejects sets of %s @spec(crossfit-movements/a-crossfit-session-can-list-movements/sets-that-are-not-a-whole-number-are-rejected)', (sets) => {
+      expect(check(crossfitWith([{ name: 'Push-up', sets }]))).toEqual(['movements-invalid']);
+    });
+
+    it('accepts sets of 1 and a movement with only a name', () => {
+      expect(check(crossfitWith([{ name: 'Push-up', sets: 1 }, { name: 'Walk' }]))).toEqual([]);
+    });
+
+    it('accepts 8 movements and rejects 9 @spec(crossfit-movements/a-crossfit-session-can-list-movements/more-than-8-movements-are-rejected)', () => {
+      const list = (n: number): Movement[] => Array.from({ length: n }, (_, i) => ({ name: `Movement ${i + 1}` }));
+      expect(check(crossfitWith(list(8)))).toEqual([]);
+      expect(check(crossfitWith(list(9)))).toEqual(['movements-invalid']);
+    });
+
+    it('reports one violation per rule, not one per fault', () => {
+      expect(check(crossfitWith([{ name: '' }, { name: 'x', sets: 0 }]))).toEqual(['movements-invalid']);
+    });
+  });
+
+  describe('a coach CrossFit session must list movements', () => {
+    it.each([['no list', undefined], ['an empty list', []]])('rejects %s @spec(crossfit-movements/coach-crossfit-sessions-must-list-movements/a-coach-crossfit-session-without-movements)', (_name, movements) => {
+      expect(check(crossfitWith(movements as Movement[] | undefined))).toEqual(['movements-required']);
+    });
+
+    it('accepts a pain-day easy session that lists one movement @spec(crossfit-movements/coach-crossfit-sessions-must-list-movements/a-pain-day-easy-session-lists-movements)', () => {
+      const easy = crossfitWith([{ name: 'Band pull-apart', sets: 2, reps: '15' }], { intensity: 'easy' });
+      const note = 'I am not a clinician and cannot diagnose; please see a qualified professional.';
+      expect(validateCoachResponse(everyDay, planWith(easy, { painReported: true, safetyNote: note }))).toEqual([]);
+    });
+
+    it('rejects a pain-day easy session that lists none: there is no exception', () => {
+      const easy = crossfitWith(undefined, { intensity: 'easy' });
+      const note = 'I am not a clinician and cannot diagnose; please see a qualified professional.';
+      expect(rules(validateCoachResponse(everyDay, planWith(easy, { painReported: true, safetyNote: note })))).toEqual(['movements-required']);
+    });
+
+    it('needs nothing on a rest day @spec(crossfit-movements/coach-crossfit-sessions-must-list-movements/a-rest-day-needs-nothing) @spec(safety/pain-day-crossfit-sessions-are-easy-and-list-movements/rest-instead-of-a-session)', () => {
+      const note = 'I am not a clinician and cannot diagnose; please see a qualified professional.';
+      expect(validateCoachResponse(everyDay, responseWith({}, { painReported: true, safetyNote: note }))).toEqual([]);
+      expect(validateCoachResponse(everyDay, responseWith({ mon: [run()] }))).toEqual([]);
+    });
+
+    it('does not ask an athlete session for movements @spec(crossfit-movements/coach-crossfit-sessions-must-list-movements/athlete-sessions-are-exempt)', () => {
+      const pasted = onboardingWith({ existingRunningPlan: PASTE, pastedPlanWeek: 1, runningDays: [], crossfitDays: [] });
+      const response = responseWith({ mon: [session('running', 'athlete', 'easy', 'Easy 5 km')] });
+      expect(validateCoachResponse(pasted, response)).toEqual([]);
+      expect(rules(validateCoachResponse(everyDay, planWith(crossfitWith(undefined, { source: 'athlete' }))))).not.toContain('movements-required');
+    });
+  });
+
+  describe('movements only on coach CrossFit sessions', () => {
+    const one: Movement[] = [{ name: 'Jog' }];
+
+    it('rejects a coach running session that lists movements @spec(crossfit-movements/movements-belong-only-to-coach-crossfit-sessions/a-running-session-with-movements)', () => {
+      expect(check({ ...session('running'), movements: one })).toEqual(['movements-misplaced']);
+    });
+
+    it('rejects an athlete session that lists movements @spec(crossfit-movements/movements-belong-only-to-coach-crossfit-sessions/an-athlete-session-with-movements)', () => {
+      const pasted = onboardingWith({ existingRunningPlan: PASTE, pastedPlanWeek: 1, runningDays: [], crossfitDays: [] });
+      const response = responseWith({ mon: [{ ...session('running', 'athlete', 'easy', 'Easy 5 km'), movements: one }] });
+      expect(rules(validateCoachResponse(pasted, response))).toEqual(['movements-misplaced']);
+      expect(rules(validateCoachResponse(everyDay, planWith(crossfitWith(one, { source: 'athlete' }))))).toContain('movements-misplaced');
+    });
+
+    it('accepts an empty list on a running session @spec(crossfit-movements/movements-belong-only-to-coach-crossfit-sessions/an-empty-list-on-a-running-session)', () => {
+      expect(check({ ...session('running'), movements: [] })).toEqual([]);
+    });
+  });
+
+  describe('no text the coach writes prescribes a load', () => {
+    const LOAD = 'Back squat 60 kg';
+    const loadIn = (where: 'description' | 'name' | 'reps' | 'timeCap' | 'note') => {
+      const movement: Movement = { name: 'Back squat', sets: 3, reps: '5' };
+      if (where === 'name') movement.name = LOAD;
+      if (where === 'reps') movement.reps = '5 @ 24 kg';
+      if (where === 'timeCap') movement.timeCap = '10 min at 20 kg';
+      if (where === 'note') movement.note = 'Use 20 kg';
+      return crossfitWith([movement], where === 'description' ? { description: 'Deadlifts at 100 lb' } : {});
+    };
+
+    it('rejects a load in the movement name @spec(crossfit-movements/no-text-the-coach-writes-prescribes-a-load/a-load-in-a-movement-name)', () => {
+      expect(check(loadIn('name'))).toEqual(['load-prescribed']);
+    });
+
+    it('rejects a load in the session description @spec(crossfit-movements/no-text-the-coach-writes-prescribes-a-load/a-load-in-the-description)', () => {
+      expect(check(loadIn('description'))).toEqual(['load-prescribed']);
+    });
+
+    it.each(['reps', 'timeCap', 'note'] as const)('rejects a load in the movement %s @spec(crossfit-movements/no-text-the-coach-writes-prescribes-a-load/a-load-in-reps-time-cap-or-note)', (where) => {
+      expect(check(loadIn(where))).toEqual(['load-prescribed']);
+    });
+
+    it('rejects a load in a recommendation @spec(crossfit-movements/no-text-the-coach-writes-prescribes-a-load/a-load-in-a-recommendation-combined-load-note-or-safety-note)', () => {
+      const response = planWith(crossfitWith(three));
+      response.plan.recommendations = ['Use 75% of your 1RM on Tuesday'];
+      expect(rules(validateCoachResponse(everyDay, response))).toEqual(['load-prescribed']);
+    });
+
+    it('rejects a load in a combined-load note @spec(crossfit-movements/no-text-the-coach-writes-prescribes-a-load/a-load-in-a-recommendation-combined-load-note-or-safety-note)', () => {
+      const response = responseWith({ tue: [run(), crossfitWith(three)] }, { notes: { tue: 'Run easy, then squat with 20 kg' } });
+      expect(rules(validateCoachResponse(everyDay, response))).toEqual(['load-prescribed']);
+    });
+
+    it('rejects a load in the safety note @spec(crossfit-movements/no-text-the-coach-writes-prescribes-a-load/a-load-in-a-recommendation-combined-load-note-or-safety-note)', () => {
+      const note = 'I am not a clinician and cannot diagnose; please see a qualified professional. Do not lift 20 kg.';
+      expect(rules(validateCoachResponse(everyDay, planWith(crossfitWith(three), { painReported: true, safetyNote: note })))).toEqual(['load-prescribed']);
+    });
+
+    it.each(['5 rounds', '20 calories', '70% effort', 'RPE 7', '3 x 10', '10-minute AMRAP', 'use a challenging weight of your own', '21-15-9', '40/20 Tabata', 'Workout #2', '2 kilometers', '80% of max heart rate', '3 x bodyweight squats', 'Tabata 20/10 air squats'])('accepts %j in a note @spec(crossfit-movements/no-text-the-coach-writes-prescribes-a-load/numbers-that-are-not-loads-are-accepted)', (text) => {
+      expect(check(crossfitWith([{ name: 'Row', note: text }], { description: text }))).toEqual([]);
+    });
+
+    it('leaves the athlete\'s own pasted sessions alone: their text is not the coach\'s', () => {
+      const pasted = onboardingWith({ existingRunningPlan: PASTE, pastedPlanWeek: 1, runningDays: [], crossfitDays: [] });
+      const response = responseWith({ mon: [session('running', 'athlete', 'easy', '5 km with a 10 kg vest')] });
+      expect(validateCoachResponse(pasted, response)).toEqual([]);
+    });
+
+    it('does not quote the athlete-visible text in its message, so logs never hold plan text', () => {
+      const violations = validateCoachResponse(everyDay, planWith(loadIn('name')));
+      expect(violations).toHaveLength(1);
+      expect(violations[0]!.message).not.toContain('60');
+      expect(violations[0]!.message).not.toContain('squat');
+    });
+  });
+
+  it('does not reject a plan for its number of hard sessions @spec(level-aware-plans/structure-follows-the-athlete-s-level-in-each-discipline/the-server-does-not-cap-hard-sessions)', () => {
+    const hard = (s: Session): Session => ({ ...s, intensity: 'hard' });
+    const response = responseWith({ mon: [hard(run())], tue: [hard(crossfitWith(three))], wed: [hard(run())], thu: [hard(crossfitWith(three))], fri: [hard(crossfitWith(three))], sat: [hard(run())] });
+    expect(validateCoachResponse(everyDay, response)).toEqual([]);
   });
 });

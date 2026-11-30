@@ -117,6 +117,35 @@ describe('POST /api/plan: failures', () => {
     expect(await h.calls()).toBe(1);
   });
 
+  // Task 1.4 (coach-plan-quality): a plan with a missing, misplaced or malformed movement list, or a load in any coach
+  // text, is rejected like any other broken rule: the existing error, nothing saved, one cap slot used.
+  const withCrossfit = (change: Record<string, unknown>) => {
+    const response = good();
+    const tue = response.plan.days.find((d) => d.day === 'tue')!;
+    tue.sessions = [{ ...tue.sessions[0]!, ...change } as (typeof tue.sessions)[number]];
+    return response;
+  };
+  it.each([
+    ['a coach CrossFit session with no movements @spec(crossfit-movements/coach-crossfit-sessions-must-list-movements/a-coach-crossfit-session-without-movements)', () => withCrossfit({ movements: undefined })],
+    ['an empty movement list', () => withCrossfit({ movements: [] })],
+    ['nine movements', () => withCrossfit({ movements: Array.from({ length: 9 }, (_, i) => ({ name: `Move ${i}` })) })],
+    ['a movement with sets of 0', () => withCrossfit({ movements: [{ name: 'Push-up', sets: 0 }] })],
+    ['a movement without a name', () => withCrossfit({ movements: [{ name: '  ' }] })],
+    ['a load in a movement note @spec(crossfit-movements/no-text-the-coach-writes-prescribes-a-load/a-rejected-response-is-not-saved-and-counts)', () => withCrossfit({ movements: [{ name: 'Back squat', sets: 3, reps: '5', note: 'Use 60 kg' }] })],
+    ['movements on a running session', () => {
+      const response = good();
+      response.plan.days.find((d) => d.day === 'mon')!.sessions[0]!.movements = [{ name: 'Jog' }];
+      return response;
+    }],
+  ])('returns 422 invalid_coach_response for %s, saves nothing and counts the call', async (_name, answer) => {
+    const { coach } = fakeCoach(answer);
+    h = await appHarness({ coach, limit: 5 });
+    const error = await failed(await h.post(body), 422, 'invalid_coach_response');
+    expect(error.message).toMatch(/try again/i);
+    expect(error.remainingCallsToday).toBe(4);
+    expect(await h.calls()).toBe(1);
+  });
+
   it('returns 422 plan_unreadable when a plan was pasted and the coach read no running sessions, naming the week', async () => {
     const { coach } = fakeCoach(() => responseWith({ tue: [session('crossfit')] }, { understoodRunning: [] }));
     h = await appHarness({ coach });

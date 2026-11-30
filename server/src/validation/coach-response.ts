@@ -1,4 +1,5 @@
-import type { CoachResponse, Day, Onboarding } from 'shared';
+import type { CoachResponse, Day, Onboarding, Session } from 'shared';
+import { findLoad } from './load-rule.js';
 
 // One broken rule. `rule` is a stable id (tests and later mapping to errors use it); `message` is for logs and the
 // retry text, and never quotes the athlete's text (design.md section 9: no injuries, paste, or plan in logs).
@@ -164,6 +165,49 @@ export function validateSafety(_onboarding: Onboarding, response: CoachResponse)
   return note === null ? [] : [{ rule: 'safety-note-without-pain', message: 'No pain was reported, so the safety note must be null.' }];
 }
 
+// ---- Movements and loads (coach-plan-quality, design D1 to D3) ----
+
+const MAX_MOVEMENTS = 8;
+const isCoachCrossfit = (s: Session): boolean => s.discipline === 'crossfit' && s.source === 'coach';
+const allSessions = (response: CoachResponse): Session[] => response.plan.days.flatMap((d) => d.sessions);
+
+// A coach CrossFit session lists 1 to 8 movements, each with a name and, when it has sets, a whole number of at least 1.
+// Any other session (running, or the athlete's own) lists none; an empty list counts as none. One violation per rule.
+export function validateMovements(_onboarding: Onboarding, response: CoachResponse): Violation[] {
+  const sessions = allSessions(response);
+  const violations: Violation[] = [];
+  const coachCrossfit = sessions.filter(isCoachCrossfit);
+  if (coachCrossfit.some((s) => (s.movements ?? []).length === 0)) {
+    violations.push({ rule: 'movements-required', message: 'A CrossFit session from the coach must list at least one movement.' });
+  }
+  const badList = coachCrossfit.some((s) => {
+    const list = s.movements ?? [];
+    return list.length > MAX_MOVEMENTS || list.some((m) => m.name.trim() === '' || (m.sets !== undefined && !(Number.isInteger(m.sets) && m.sets >= 1)));
+  });
+  if (badList) {
+    violations.push({ rule: 'movements-invalid', message: `A movement needs a name, sets must be a whole number of at least 1, and a session has at most ${MAX_MOVEMENTS} movements.` });
+  }
+  if (sessions.some((s) => !isCoachCrossfit(s) && (s.movements ?? []).length > 0)) {
+    violations.push({ rule: 'movements-misplaced', message: 'Only a CrossFit session from the coach lists movements.' });
+  }
+  return violations;
+}
+
+// No text the coach writes may prescribe a load: the coach CrossFit sessions (description and every movement text),
+// the recommendations, the combined-load notes and the safety note. The athlete's own pasted sessions are not the
+// coach's text. The message never quotes the text, so a log never holds a plan.
+export function validateNoLoads(_onboarding: Onboarding, response: CoachResponse): Violation[] {
+  const texts: string[] = [
+    ...allSessions(response).filter(isCoachCrossfit).flatMap((s) => [s.description, ...(s.movements ?? []).flatMap((m) => [m.name, m.reps ?? '', m.timeCap ?? '', m.note ?? ''])]),
+    ...response.plan.recommendations,
+    ...response.plan.days.flatMap((d) => (d.combinedLoadNote === null ? [] : [d.combinedLoadNote])),
+    ...(response.plan.safetyNote === null ? [] : [response.plan.safetyNote]),
+  ];
+  return texts.some((t) => findLoad(t) !== null)
+    ? [{ rule: 'load-prescribed', message: 'The plan prescribes a load; the coach must tell the athlete to scale to their own numbers instead.' }]
+    : [];
+}
+
 // All rules, in one pass. Pure: no I/O.
 export function validateCoachResponse(onboarding: Onboarding, response: CoachResponse): Violation[] {
   return [
@@ -173,5 +217,7 @@ export function validateCoachResponse(onboarding: Onboarding, response: CoachRes
     ...validateVolumeGuard(onboarding, response),
     ...validateImportRules(onboarding, response),
     ...validateSafety(onboarding, response),
+    ...validateMovements(onboarding, response),
+    ...validateNoLoads(onboarding, response),
   ];
 }

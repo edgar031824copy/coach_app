@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { ZodType } from 'zod';
 import {
   DaySchema, LevelSchema, OnboardingSchema, SessionSchema, PlanDaySchema, PlanSchema,
-  CoachResponseSchema, PlanRecordSchema, PlanResponseSchema, PlansResponseSchema, ApiErrorSchema,
+  CoachResponseSchema, PlanRecordSchema, PlanResponseSchema, PlansResponseSchema, ApiErrorSchema, MovementSchema,
 } from './index.js';
 
 const session = { discipline: 'running', description: 'Easy 5 km', intensity: 'easy', source: 'athlete' };
@@ -75,6 +75,41 @@ describe('plan week', () => {
 describe('not_found', () => {
   it('is an accepted error code', () => {
     expect(ApiErrorSchema.safeParse({ error: 'not_found', message: 'There is no such plan.' }).success).toBe(true);
+  });
+});
+
+// Task 1.1 (coach-plan-quality): the optional movement list on a session. Shapes only; the limits are the server's rules.
+describe('movements', () => {
+  const movement = { name: 'Goblet squat', sets: 3, reps: '10 each side', timeCap: '8 min', note: 'Scale to your own numbers' };
+  const crossfit = { discipline: 'crossfit', description: 'Strength and a short piece', intensity: 'moderate', source: 'coach' };
+
+  it('accepts a movement with only a name, and with every field', () => {
+    expect(MovementSchema.safeParse({ name: 'Air squat' }).success).toBe(true);
+    expect(MovementSchema.safeParse(movement).success).toBe(true);
+  });
+
+  it('refuses a movement whose fields have the wrong type', () => {
+    for (const bad of [{}, { name: 5 }, { name: 'x', sets: '3' }, { name: 'x', reps: 10 }, { name: 'x', timeCap: 12 }, { name: 'x', note: null }]) {
+      expect(MovementSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it('keeps the movements of a session in their order @spec(crossfit-movements/a-crossfit-session-can-list-movements/a-valid-movement-list-is-accepted)', () => {
+    const list = [{ name: 'Thruster' }, movement, { name: 'Row', timeCap: '5 min' }];
+    const parsed = SessionSchema.parse({ ...crossfit, movements: list });
+    expect(parsed.movements).toEqual(list);
+  });
+
+  it('parses a session saved before this change, without the field @spec(crossfit-movements/a-crossfit-session-can-list-movements/an-old-plan-still-loads)', () => {
+    const parsed = SessionSchema.parse(session);
+    expect(parsed).toEqual(session);
+    expect(parsed).not.toHaveProperty('movements');
+    expect(PlanRecordSchema.parse(record).plan.days[0]!.sessions[0]).toEqual(session);
+  });
+
+  it('refuses a movements field that is not a list of movements', () => {
+    expect(SessionSchema.safeParse({ ...crossfit, movements: 'squats' }).success).toBe(false);
+    expect(SessionSchema.safeParse({ ...crossfit, movements: [{ sets: 3 }] }).success).toBe(false);
   });
 });
 

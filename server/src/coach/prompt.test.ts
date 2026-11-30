@@ -35,6 +35,66 @@ describe('system prompt', () => {
     expect(prompt).toMatch(/training through pain/i);
   });
 
+  // Task 1.5 (coach-plan-quality, design D4): the rules the server enforces are told apart from the guidance that only the
+  // evaluations and the athlete judge, so the prompt never claims a check that does not exist.
+  describe('movements, loads and level (coach-plan-quality)', () => {
+    const section = (name: string) => {
+      const start = prompt.indexOf(name);
+      expect(start, `section ${name}`).toBeGreaterThan(-1);
+      const next = prompt.slice(start + name.length).search(/\n[A-Z][A-Z ]{6,}(\(|\n)/);
+      return next === -1 ? prompt.slice(start) : prompt.slice(start, start + name.length + next);
+    };
+
+    it('tells the rules checked by code apart from the guidance, and no longer claims every rule is checked', () => {
+      expect(prompt).not.toMatch(/every rule is checked by code/i);
+      expect(prompt).toMatch(/PLAN RULES \(checked by code/);
+      expect(prompt).toMatch(/GUIDANCE \(not checked by code/);
+    });
+
+    it('asks for 1 to 8 movements on every CrossFit session it adds, and for none on any other session', () => {
+      const rules = section('PLAN RULES');
+      expect(rules).toMatch(/every CrossFit session you add/i);
+      expect(rules).toMatch(/1 to 8 movements/);
+      expect(rules).toMatch(/name/);
+      expect(rules).toMatch(/sets/);
+      expect(rules).toMatch(/reps/);
+      expect(rules).toMatch(/time cap|timeCap/);
+      expect(rules).toMatch(/only (a )?CrossFit session[s]? (you add )?(has|have|lists?) movements|no movements on (a )?running/i);
+    });
+
+    it('forbids every kind of load the server looks for, and says to scale to the athlete\'s own numbers', () => {
+      const rules = section('PLAN RULES');
+      expect(rules).toMatch(/never write a load/i);
+      for (const word of ['kg', 'lb', 'pood', 'percentage of a max', 'bodyweight multiplier']) expect(rules).toContain(word);
+      expect(rules).toMatch(/scale to (their|your) own numbers/i);
+      expect(rules).toMatch(/do not quote (a )?weights? from the athlete/i);
+    });
+
+    it('carries the CrossFit base and per-level guidance for each discipline\'s own level', () => {
+      const guidance = section('GUIDANCE');
+      for (const word of ['monostructural', 'gymnastics', 'weightlifting']) expect(guidance).toContain(word);
+      expect(guidance).toMatch(/running level for running/i);
+      expect(guidance).toMatch(/CrossFit level for CrossFit/i);
+      for (const level of ['beginner', 'intermediate', 'advanced']) expect(guidance).toContain(level);
+      expect(guidance).toMatch(/scale (the )?load, range and volume/i);
+      expect(guidance).toMatch(/never label every session (of a plan )?hard|not every session (is|should be) hard/i);
+    });
+
+    it('describes complex skills in general terms and does not copy the evaluation\'s list of complex movements', () => {
+      for (const word of ['muscle-up', 'handstand walk', 'handstand push-up', 'snatch', 'ring dip', 'pistol', 'rope climb']) {
+        expect(prompt.toLowerCase(), word).not.toContain(word);
+      }
+      expect(section('GUIDANCE')).toMatch(/high-skill gymnastics and Olympic lifting/i);
+    });
+
+    it('asks for no movement that loads a painful area, and easy pain-day sessions that still list movements', () => {
+      const pain = section('PAIN AND SAFETY');
+      expect(pain).toMatch(/add no movement that loads that area/i);
+      expect(pain).toMatch(/easy/i);
+      expect(pain).toMatch(/still lists? movements/i);
+    });
+  });
+
   it('is stable text with no date, athlete data or randomness (so it can be cached)', () => {
     expect(buildSystemPrompt()).toBe(prompt);
     expect(prompt).not.toMatch(/\d{4}-\d{2}-\d{2}/);

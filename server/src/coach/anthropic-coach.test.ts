@@ -155,6 +155,23 @@ describe('with the real SDK and a fake network', () => {
     expect(await generate(coach)).toEqual(response);
   });
 
+  // Task 1.1 (coach-plan-quality): the output format built from the shared schema carries the movement list, and an
+  // answer that has it is parsed whole, in order.
+  it('puts the movement list in the output format and parses an answer that has it', async () => {
+    const movements = [{ name: 'Goblet squat', sets: 3, reps: '10', note: 'Scale to your own numbers' }, { name: 'Row', timeCap: '5 min' }];
+    const response = responseWith({ mon: [session('running')], tue: [{ ...session('crossfit'), movements }] });
+    let sent = '';
+    const { coach } = coachOver(async (_url, init) => {
+      sent = String(init?.body);
+      return jsonResponse(messageBody(JSON.stringify(response), 'end_turn'));
+    });
+    const answer = await generate(coach);
+    expect(answer).toEqual(response);
+    const schema = JSON.stringify((JSON.parse(sent) as { output_config: { format: { schema: unknown } } }).output_config.format.schema);
+    expect(schema).toContain('"movements"');
+    expect(schema).toContain('"timeCap"');
+  });
+
   it('treats a cut-off answer (max_tokens, truncated JSON) as an invalid coach response @spec(plan-generation/distinct-failure-outcomes/malformed-coach-output)', async () => {
     const cutOff = JSON.stringify(good()).slice(0, 120);
     const { coach } = coachOver(async () => jsonResponse(messageBody(cutOff, 'max_tokens')));

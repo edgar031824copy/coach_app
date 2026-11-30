@@ -29,7 +29,14 @@ export const session = (
   source: Session['source'] = 'coach',
   intensity: Session['intensity'] = 'easy',
   description = `${discipline} session`,
-): Session => ({ discipline, description, intensity, source });
+): Session => ({
+  discipline,
+  description,
+  intensity,
+  source,
+  // coach-plan-quality: a coach CrossFit session lists movements, so the builder does too unless a test removes them.
+  ...(discipline === 'crossfit' && source === 'coach' ? { movements: [{ name: 'Air squat', sets: 3, reps: '10' }, { name: 'Push-up', sets: 3, reps: '10' }] } : {}),
+});
 
 // An onboarding with overrides (days, paste, weeklyTraining ...), parsed so defaults are filled in.
 export const onboardingWith = (change: Record<string, unknown> = {}): Onboarding =>

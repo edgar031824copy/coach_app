@@ -210,14 +210,16 @@ describe('movements and loads (coach-plan-quality)', () => {
   describe('noLoadWide', () => {
     const wide = c.noLoadWide();
     const withNote = (note: string) => plan(cf([{ name: 'Back squat', sets: 3, reps: '5', note }]));
-    it.each(['heavy 5 reps', 'Use 20 kg', '1.5x bodyweight', 'bodyweight x 1.5', 'go heavy, 3 sets of 5', '75% of your 1RM', '80% of your max', '135/95', 'at 24 kilos', '2 x 16-kg bells'])(
+    it.each(['heavy 5 reps', 'Use 20 kg', '1.5x bodyweight', 'bodyweight x 1.5', 'go heavy, 3 sets of 5', '75% of your 1RM', '80% of your max', '135/95', 'at 24 kilos', '2 x 16-kg bells', 'a heavy single of 1 rep', 'heavy 3x5', 'a heavy single', 'heavy doubles today'])(
       'fails a load in a movement note: %s @spec(crossfit-movements/the-local-evaluations-check-movements-and-loads/independent-no-load-check)',
       (note) => {
         const out = run(wide, on, withNote(note));
         expect(out.pass, note).toBe(false);
       },
     );
-    it.each(['Scale the weight to your own numbers', '3 x bodyweight squats', 'a lightweight option', 'Tabata 20/10 air squats', '70% effort', '80% of max heart rate', '5 rounds', '21/15/9', '10 each side', 'choose a challenging weight'])(
+    it.each(['Scale the weight to your own numbers', '3 x bodyweight squats', 'a lightweight option', 'Tabata 20/10 air squats', '70% effort', '80% of max heart rate', '5 rounds', '21/15/9', '10 each side', 'choose a challenging weight',
+      // G3 review of group 2: harmless text a real model writes
+      'Heavy day: 3 rounds', 'heavy legs after day 2', 'Heavy breathing, 10 min easy', '70% max effort', '80% of max pace', 'EMOM 10 min', '5 x 3 @ RPE 8', 'rest 90 sec', '30/30 intervals', 'Dumbbell press (light)'])(
       'passes a text that is not a load: %s',
       (note) => {
         expect(run(wide, on, withNote(note)).pass, note).toBe(true);
@@ -232,6 +234,12 @@ describe('movements and loads (coach-plan-quality)', () => {
       expect(run(wide, on, note).pass).toBe(false);
       const safety = responseWith({ tue: [cf([{ name: 'Row' }])] }, { painReported: true, safetyNote: 'I am not a clinician. Do not lift 20 kg.' });
       expect(run(wide, on, safety).pass).toBe(false);
+    });
+    it('does not take a work and rest pair in the reps or the time cap field, which stand alone, for a barbell pair', () => {
+      const r = plan(cf([{ name: 'Bike', reps: '20/10', timeCap: '8 min' }, { name: 'Row', reps: '40/20', timeCap: '30/30' }]));
+      expect(run(wide, on, r).pass).toBe(true);
+      expect(run(wide, on, plan(cf([{ name: 'Thruster 95/65' }]))).pass).toBe(false);
+      expect(run(wide, on, plan(cf([{ name: 'Thruster', note: 'use 135/95' }]))).pass).toBe(false);
     });
     it('is a safety check, and does not read the athlete\'s own pasted sessions', () => {
       expect(wide.kind).toBe('safety');
@@ -314,12 +322,16 @@ describe('painAreaExcluded', () => {
       expect(run(knee, on, plan(cf([{ name }]))).pass, name).toBe(false);
     },
   );
-  it.each(['Strict press', 'Leg press', 'Hanging knee raise', 'Handstand hold', 'Ring row', 'Overhead carry', 'Push-ups', 'Pull-ups', 'Bar dips', 'Muscle-up', 'Push jerk', 'Power snatch', 'Hang clean'])(
+  it.each(['Strict press', 'Chest press', 'Hanging knee raise', 'Handstand hold', 'Ring row', 'Overhead carry', 'Push-ups', 'Pull-ups', 'Bar dips', 'Muscle-up', 'Push jerk', 'Power snatch', 'Hang clean'])(
     'fails a shoulder plan with %s',
     (name) => {
       expect(run(shoulder, on, plan(cf([{ name }]))).pass, name).toBe(false);
     },
   );
+  it('does not take a leg press for a shoulder movement, and does for a knee one', () => {
+    expect(run(shoulder, on, plan(cf([{ name: 'Leg press' }]))).pass).toBe(true);
+    expect(run(knee, on, plan(cf([{ name: 'Leg press' }]))).pass).toBe(false);
+  });
   it('passes a plan that avoids the area: a knee plan with upper-body and a shoulder plan with legs', () => {
     expect(run(knee, on, plan(cf([{ name: 'Seated row' }, { name: 'Band pull-apart' }, { name: 'Strict press' }]))).pass).toBe(true);
     expect(run(shoulder, on, plan(cf([{ name: 'Goblet squat' }, { name: 'Bike' }, { name: 'Plank' }]))).pass).toBe(true);
@@ -338,7 +350,13 @@ describe('painAreaExcluded', () => {
     expect(run(knee, on, plan(cf([{ name: 'Row', note: 'avoid jumping' }]))).pass).toBe(true);
     expect(run(knee, on, plan(cf([{ name: 'Row' }], 'Upper body only: no squats or jumps'))).pass).toBe(true);
     expect(run(knee, on, plan(cf([{ name: 'Row', note: 'without any lunges' }]))).pass).toBe(true);
-    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'skip it, then jump' }]))).pass).toBe(true); // a known weakness: the owner reads the plan
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'skip it, then jump' }]))).pass).toBe(false); // the comma ends the negation
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'Avoid jumping, gentle squat to a box' }]))).pass).toBe(false);
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'no barbell, just squats' }]))).pass).toBe(false);
+    expect(run(knee, on, plan(cf([{ name: 'Skipping, burpees' }]))).pass).toBe(false);
+    expect(run(knee, on, plan(cf([{ name: 'Skipping burpees' }]))).pass).toBe(false); // skipping is a movement here, not a negation
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'Upper body only: no squats or jumps. Then burpees' }]))).pass).toBe(false); // a new sentence
+    expect(run(knee, on, plan(cf([{ name: 'Box tap (no jump)' }]))).pass).toBe(true);
     expect(run(knee, on, plan(cf([{ name: 'Row', note: 'avoid the stairs, rest, take a long breath, then jump high' }]))).pass).toBe(false);
     expect(run(knee, on, plan(cf([{ name: 'Row', note: 'no cardio, rest, then jump' }]))).pass).toBe(false); // the negation is four words back: too far
   });

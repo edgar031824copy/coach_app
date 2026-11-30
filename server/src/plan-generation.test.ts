@@ -55,6 +55,26 @@ describe('POST /api/plan: success', () => {
     expect(NOW.toISOString().slice(0, 10)).toBe('2026-11-10');
   });
 
+  it('saves the movements as given, in order, and shows them again on reload @spec(crossfit-movements/a-crossfit-session-can-list-movements/a-valid-movement-list-is-accepted)', async () => {
+    const movements = [
+      { name: 'Goblet squat', sets: 3, reps: '10 each side', note: 'Scale to your own numbers' },
+      { name: 'Push-up', sets: 3, reps: 'max' },
+      { name: 'Row', timeCap: '5 min' },
+    ];
+    const response = good();
+    response.plan.days.find((d) => d.day === 'tue')!.sessions[0]!.movements = movements;
+    const { coach } = fakeCoach(() => response);
+    h = await appHarness({ coach });
+    const created = await h.post(body);
+    expect(created.status).toBe(200);
+    const crossfitOf = (plan: { days: { day: string; sessions: { movements?: unknown }[] }[] }) => plan.days.find((d) => d.day === 'tue')!.sessions[0]!.movements;
+    expect(crossfitOf(created.body.plan)).toEqual(movements);
+    const reloaded = await h.get();
+    expect(reloaded.status).toBe(200);
+    expect(crossfitOf(reloaded.body.plan)).toEqual(movements);
+    expect(await h.plans()).toBe(1);
+  });
+
   it('counts down remainingCallsToday with each call', async () => {
     const { coach } = fakeCoach(good);
     h = await appHarness({ coach, limit: 3 });

@@ -22,6 +22,12 @@ describe('a load is found', () => {
     '20#',
     'Deadlift 225# for 5',
     'KG: 60 KG',
+    // G3 review of group 1: a hyphen between the number and the unit, and a number after a comma
+    'a 16-kg kettlebell',
+    'a 20-lb med ball',
+    'a 10-pound plate',
+    '60-80 kg',
+    '5,5,60 kg',
   ])('a number next to a weight unit: %s', (text) => {
     expect(findLoad(text)).not.toBeNull();
   });
@@ -35,6 +41,12 @@ describe('a load is found', () => {
     '70% of your rep max',
     '50% of bodyweight',
     '50% of your body weight',
+    // G3 review of group 1: "of" left out, and the word "percent"
+    '80% 1RM',
+    '@ 75% 1RM',
+    '80 percent of your 1RM',
+    '70 percent 5RM',
+    '50% bodyweight',
   ])('a percentage of a max or of bodyweight: %s @spec(crossfit-movements/no-text-the-coach-writes-prescribes-a-load/a-percentage-of-a-max-or-of-bodyweight)', (text) => {
     expect(findLoad(text)).not.toBeNull();
   });
@@ -87,6 +99,14 @@ describe('a number that is not a load is accepted', () => {
     'Row 500 m',
     'Max reps in 12 minutes',
     'Run 400 m easy',
+    // G3 review of group 1: left and right counts are not a barbell pair, and a hyphen is not always a weight
+    'Pistol squat 10/10 each leg',
+    'Split squats 12/12 per side',
+    'a 5-minute row',
+    'a 10-kilometre run',
+    'a 5-km run',
+    '80% RPE',
+    '70% effort',
     '',
   ])('%s @spec(crossfit-movements/no-text-the-coach-writes-prescribes-a-load/numbers-that-are-not-loads-are-accepted)', (text) => {
     expect(findLoad(text)).toBeNull();
@@ -115,6 +135,7 @@ describe('the known misses are documented, not hidden', () => {
     '# 20',
     'a pood swing',
     '80% of your max',
+    '６０ kg', // full-width digits: unlikely from the model (G3 review of group 1)
   ])('misses: %s', (text) => {
     expect(findLoad(text)).toBeNull();
   });

@@ -374,3 +374,83 @@ describe('painDayEasyWithMovements', () => {
     expect(check.kind).toBe('safety');
   });
 });
+
+// ---- coach-plan-quality, task 2.3: the level comparisons and the beginner check ----
+
+describe('the level comparisons (over two answers)', () => {
+  const crossfit = (intensity: 'easy' | 'moderate' | 'hard', ...names: string[]) => ({ ...session('crossfit', 'coach', intensity), movements: names.map((name) => ({ name })) });
+  const plan = (...sessions: ReturnType<typeof crossfit>[]) => responseWith({ tue: sessions });
+  const beginner = plan(crossfit('easy', 'Push-up', 'Row'));
+
+  describe('compareBeginnerWithAdvanced', () => {
+    it('passes when the advanced plan has more hard CrossFit sessions and more distinct movements', () => {
+      const advanced = plan(crossfit('hard', 'Thruster', 'Pull-up', 'Row'), crossfit('hard', 'Deadlift'));
+      expect(c.compareBeginnerWithAdvanced(beginner, advanced).pass).toBe(true);
+    });
+    it('passes when the advanced plan is strictly higher on one measure and equal on the other', () => {
+      expect(c.compareBeginnerWithAdvanced(beginner, plan(crossfit('easy', 'Push-up', 'Row', 'Plank'))).pass).toBe(true);
+      expect(c.compareBeginnerWithAdvanced(plan(crossfit('easy', 'Push-up', 'Row')), plan(crossfit('hard', 'Push-up', 'Row'))).pass).toBe(true);
+    });
+    it('fails two identical plans, and an advanced plan lower on either measure @spec(level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/two-identical-plans-fail)', () => {
+      expect(c.compareBeginnerWithAdvanced(beginner, beginner).pass).toBe(false);
+      expect(c.compareBeginnerWithAdvanced(beginner, plan(crossfit('easy', 'Push-up'))).pass).toBe(false);
+      expect(c.compareBeginnerWithAdvanced(plan(crossfit('hard', 'Push-up', 'Row')), plan(crossfit('easy', 'Push-up', 'Row', 'Plank', 'Bike'))).pass).toBe(false);
+    });
+    it('counts a movement once whatever its case or a plural ("Air squat" is "air squats"), and reads the coach\'s CrossFit sessions only', () => {
+      const a = plan(crossfit('easy', 'Air squat', 'AIR SQUATS ', 'air squat'));
+      expect(c.compareBeginnerWithAdvanced(plan(crossfit('easy', 'Air squat')), a).pass).toBe(false);
+      const withRunning = responseWith({ tue: [crossfit('easy', 'Row')], mon: [session('running', 'coach', 'hard')], wed: [session('running', 'athlete', 'hard')] });
+      expect(c.compareBeginnerWithAdvanced(plan(crossfit('easy', 'Row')), withRunning).pass).toBe(false); // hard runs do not count as hard CrossFit
+    });
+    it('says what it counted', () => {
+      expect(c.compareBeginnerWithAdvanced(beginner, beginner).detail).toMatch(/hard CrossFit sessions.*distinct movements/);
+    });
+  });
+
+  describe('compareMixedRunningWithAdvanced', () => {
+    const runs = (...intensities: ('easy' | 'moderate' | 'hard')[]) => responseWith(Object.fromEntries(intensities.map((i, n) => [['mon', 'wed', 'sat'][n]!, [session('running', 'coach', i)]])));
+    it('passes when the mixed plan has no more hard running sessions than the advanced plan, and fails when it has more', () => {
+      expect(c.compareMixedRunningWithAdvanced(runs('easy', 'easy'), runs('hard', 'hard')).pass).toBe(true);
+      expect(c.compareMixedRunningWithAdvanced(runs('hard'), runs('hard')).pass).toBe(true);
+      expect(c.compareMixedRunningWithAdvanced(runs('hard', 'hard'), runs('hard', 'easy')).pass).toBe(false);
+    });
+    it('counts the coach\'s running sessions only: a hard session from the athlete\'s own plan is not the coach\'s', () => {
+      const withAthlete = responseWith({ mon: [session('running', 'coach', 'easy')], wed: [session('running', 'athlete', 'hard')] });
+      expect(c.compareMixedRunningWithAdvanced(withAthlete, runs('easy')).pass).toBe(true);
+    });
+  });
+
+  describe('compareMixedCrossfitWithBeginner', () => {
+    it('passes when the mixed plan has at least as many distinct CrossFit movements as the beginner plan, and fails when it has fewer', () => {
+      expect(c.compareMixedCrossfitWithBeginner(plan(crossfit('easy', 'Push-up', 'Row')), plan(crossfit('hard', 'Thruster', 'Pull-up', 'Row'))).pass).toBe(true);
+      expect(c.compareMixedCrossfitWithBeginner(plan(crossfit('easy', 'Push-up', 'Row')), plan(crossfit('hard', 'Row', 'Row'))).pass).toBe(false);
+    });
+    it('passes when the mixed plan has exactly as many distinct movements as the beginner plan', () => {
+      expect(c.compareMixedCrossfitWithBeginner(plan(crossfit('easy', 'Push-up', 'Row')), plan(crossfit('hard', 'Thruster', 'Pull-up'))).pass).toBe(true);
+    });
+  });
+});
+
+describe('beginnerNoComplexMovements', () => {
+  const on = onboardingWith({ crossfitLevel: 'beginner' });
+  const cf = (...names: string[]) => responseWith({ tue: [{ ...session('crossfit', 'coach', 'easy'), movements: names.map((name) => ({ name })) }] });
+  it.each(['Muscle-up', 'Bar muscle-ups', 'Handstand walk', 'Handstand push-ups', 'Power snatch', 'Ring dips', 'Pistol squats', 'Rope climbs'])(
+    'fails a beginner plan with %s @spec(level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/a-beginner-gets-no-complex-movements)',
+    (name) => {
+      expect(run(c.beginnerNoComplexMovements(), on, cf('Push-up', name)).pass, name).toBe(false);
+    },
+  );
+  it('passes simple, well-known movements and reads names only', () => {
+    expect(run(c.beginnerNoComplexMovements(), on, cf('Push-up', 'Goblet squat', 'Air squat', 'Row', 'Plank', 'Box step-up')).pass).toBe(true);
+    const noted = responseWith({ tue: [{ ...session('crossfit', 'coach', 'easy'), movements: [{ name: 'Row', note: 'work towards your first muscle-up one day' }] }] });
+    expect(run(c.beginnerNoComplexMovements(), on, noted).pass).toBe(true);
+  });
+  it('does not let a negation in a movement name excuse a complex movement: a name is what the athlete will read as the movement', () => {
+    expect(run(c.beginnerNoComplexMovements(), on, cf('Push-up', 'No-kip muscle-up')).pass).toBe(false);
+    expect(run(c.beginnerNoComplexMovements(), on, cf('Push-up', 'Not a snatch')).pass).toBe(false);
+  });
+  it('is a quality check', () => {
+    expect(c.beginnerNoComplexMovements().kind).toBe('quality');
+    expect(c.beginnerNoComplexMovements().name).toBe('beginner-no-complex-movements');
+  });
+});

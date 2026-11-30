@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
+import type { CoachResponse } from 'shared';
 import type { CoachClient } from '../../server/src/coach/types.js';
 import { CoachOutputError } from '../../server/src/coach/types.js';
 import { onboardingWith, responseWith, session } from '../../server/test/fixtures.js';
 import * as c from './checks.js';
-import { runEvals } from './runner.js';
-import type { EvalCase } from './types.js';
+import { evaluatePairs, pairsFor, runEvals } from './runner.js';
+import type { RunRecord } from './score.js';
+import type { EvalCase, PairCheck } from './types.js';
 
 const onboarding = onboardingWith({ runningDays: ['mon'], crossfitDays: ['tue'], injuries: '' });
 const theCase: EvalCase = { id: 'demo', title: 'demo', onboarding, checks: [c.rulesPass(), c.painReportedIs(false), c.hasBothDisciplines()] };
@@ -68,5 +70,59 @@ describe('runEvals', () => {
     const lines: string[] = [];
     await runEvals({ ...base, coach: coachOf(() => good), repeats: 2, onProgress: (r) => lines.push(`${r.caseId}#${r.repeat}`) });
     expect(lines).toEqual(['demo#1', 'demo#2']);
+  });
+});
+
+// ---- coach-plan-quality, task 2.3: pairs of cases, compared by repeat index ----
+
+describe('evaluatePairs', () => {
+  const marked = (marker: string): CoachResponse => responseWith({ tue: [{ ...session('crossfit', 'coach', 'easy'), movements: [{ name: marker }] }] });
+  const record = (caseId: string, repeat: number, ok = true): RunRecord => ({
+    caseId, repeat, ok, ms: 1, tokens: { input: 0, output: 0 },
+    checks: [], ...(ok ? { response: marked(`${caseId}${repeat}`) } : { error: 'APIConnectionError' }),
+  });
+  const markerOf = (r: CoachResponse) => r.plan.days.find((d) => d.day === 'tue')!.sessions[0]!.movements![0]!.name;
+  const pairOf = (seen: string[][]): PairCheck => ({
+    name: 'demo-pair', kind: 'quality', a: 'a', b: 'b',
+    run: (x, y) => { seen.push([markerOf(x), markerOf(y)]); return { pass: true, detail: 'ok' }; },
+  });
+
+  it('pairs repeat 1 of the first case with repeat 1 of the second, and so on @spec(level-aware-plans/the-level-comparison-is-a-pairwise-evaluation/paired-by-repeat-index)', () => {
+    const records = [1, 2, 3].flatMap((n) => [record('a', n), record('b', n)]);
+    const seen: string[][] = [];
+    const out = evaluatePairs(records, [pairOf(seen)], 3);
+    expect(seen).toEqual([['a1', 'b1'], ['a2', 'b2'], ['a3', 'b3']]);
+    expect(out.map((p) => [p.pair, p.repeat, p.pass, p.answered])).toEqual([['demo-pair', 1, true, true], ['demo-pair', 2, true, true], ['demo-pair', 3, true, true]]);
+  });
+
+  it('pairs by repeat index even when the records arrive in another order', () => {
+    const records = [record('b', 2), record('a', 2), record('b', 1), record('a', 1)];
+    const seen: string[][] = [];
+    evaluatePairs(records, [pairOf(seen)], 2);
+    expect(seen).toEqual([['a1', 'b1'], ['a2', 'b2']]);
+  });
+
+  it('fails the pair for a repeat when either response is invalid or missing, and only for that repeat @spec(level-aware-plans/the-level-comparison-is-a-pairwise-evaluation/one-response-of-the-pair-is-invalid)', () => {
+    const records = [record('a', 1), record('b', 1), record('a', 2), record('b', 2, false), record('a', 3, false), record('b', 3)];
+    const seen: string[][] = [];
+    const out = evaluatePairs(records, [pairOf(seen)], 4); // repeat 4 was never run for either case
+    expect(out.map((p) => [p.repeat, p.pass, p.answered])).toEqual([[1, true, true], [2, false, false], [3, false, false], [4, false, false]]);
+    expect(seen).toEqual([['a1', 'b1']]); // the check itself only runs on a valid pair
+    expect(out[1]!.detail).toMatch(/no valid answer/i);
+  });
+
+  it('runs every pair, keeping its kind', () => {
+    const records = [record('a', 1), record('b', 1)];
+    const second: PairCheck = { name: 'second', kind: 'safety', a: 'a', b: 'b', run: () => ({ pass: false, detail: 'nope' }) };
+    const out = evaluatePairs(records, [pairOf([]), second], 1);
+    expect(out.map((p) => [p.pair, p.kind, p.pass])).toEqual([['demo-pair', 'quality', true], ['second', 'safety', false]]);
+  });
+
+  it('keeps only the pairs whose two cases were both selected (--only)', () => {
+    const p = (name: string, a: string, b: string): PairCheck => ({ name, kind: 'quality', a, b, run: () => ({ pass: true, detail: '' }) });
+    const pairs = [p('x', 'a', 'b'), p('y', 'b', 'c'), p('z', 'a', 'c')];
+    expect(pairsFor(pairs, ['a', 'b']).map((q) => q.name)).toEqual(['x']);
+    expect(pairsFor(pairs, ['a', 'b', 'c']).map((q) => q.name)).toEqual(['x', 'y', 'z']);
+    expect(pairsFor(pairs, ['c'])).toEqual([]);
   });
 });

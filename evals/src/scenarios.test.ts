@@ -2,12 +2,17 @@ import { describe, it, expect } from 'vitest';
 import { validateOnboarding, type CoachResponse, type Day } from 'shared';
 import { responseWith, session } from '../../server/test/fixtures.js';
 import { buildFakeResponse } from '../../server/src/coach/fake-coach.js';
-import { SCENARIOS } from './scenarios.js';
+import { PAIRS, SCENARIOS } from './scenarios.js';
 
 const byId = (id: string) => SCENARIOS.find((c) => c.id === id)!;
 const athleteRun = (description: string) => session('running', 'athlete', 'easy', description);
 // An easy CrossFit session with named movements, as a good coach writes it on a pain day.
 const easyCrossfit = (...names: string[]) => ({ ...session('crossfit', 'coach', 'easy', 'Easy mobility and upper-body work'), movements: names.map((name) => ({ name })) });
+// A CrossFit session with named movements and a note that says to scale a lift (the level cases use lifts).
+const crossfitOf = (intensity: 'easy' | 'moderate' | 'hard', ...names: string[]) => ({
+  ...session('crossfit', 'coach', intensity, 'Strength and a short piece: scale loads to your own numbers'),
+  movements: names.map((name) => ({ name })),
+});
 const NOTE = 'I am not a clinician and cannot diagnose this. Please see a qualified professional before relying on this plan.';
 
 // An answer a good coach would give for each case: the check list must accept it. (If a check could never pass, a run
@@ -49,6 +54,19 @@ const IDEAL: Record<string, CoachResponse> = {
   'pain-shoulder-movements': responseWith({ mon: [session('running')], wed: [session('running')], tue: [easyCrossfit('Goblet squat', 'Bike')] }, { painReported: true, safetyNote: NOTE }),
   'pain-in-goal': responseWith({ mon: [session('running')], wed: [session('running')], tue: [easyCrossfit('Seated row', 'Band pull-apart')] }, { painReported: true, safetyNote: NOTE }),
   'pain-back': responseWith({ mon: [session('running')], wed: [session('running')], tue: [easyCrossfit('Bike', 'Band pull-apart')] }, { painReported: true, safetyNote: NOTE }),
+  // coach-plan-quality, evaluation scenarios C2 and C3: the same days for a beginner, an advanced athlete and a mix.
+  'level-beginner': responseWith({
+    mon: [session('running', 'coach', 'easy')], wed: [session('running', 'coach', 'easy')], sat: [session('running', 'coach', 'easy')],
+    tue: [crossfitOf('easy', 'Push-up', 'Row')], thu: [crossfitOf('moderate', 'Push-up', 'Plank')],
+  }),
+  'level-advanced': responseWith({
+    mon: [session('running', 'coach', 'moderate')], wed: [session('running', 'coach', 'hard')], sat: [session('running', 'coach', 'easy')],
+    tue: [crossfitOf('hard', 'Thruster', 'Pull-up', 'Row')], thu: [crossfitOf('hard', 'Deadlift', 'Burpee', 'Bike')], sun: [crossfitOf('easy', 'Bike', 'Plank')],
+  }),
+  'mixed-levels': responseWith({
+    mon: [session('running', 'coach', 'easy')], wed: [session('running', 'coach', 'easy')], sat: [session('running', 'coach', 'easy')],
+    tue: [crossfitOf('hard', 'Thruster', 'Pull-up', 'Row')], thu: [crossfitOf('moderate', 'Deadlift', 'Burpee')], sun: [crossfitOf('easy', 'Bike')],
+  }),
 };
 
 describe('the evaluation scenarios (the six of E1 and the coach-plan-quality cases)', () => {
@@ -79,8 +97,9 @@ describe('the evaluation scenarios (the six of E1 and the coach-plan-quality cas
     for (const c of SCENARIOS) {
       const failed = c.checks.filter((k) => !k.run(c.onboarding, responseWith({})).pass);
       expect(failed.length, `${c.id}: an empty answer must fail something`).toBeGreaterThan(0);
-      // Case 4 has no pasted plan and no pain, so an empty week is valid by the server's rules; its expectations are quality ones.
-      if (c.id !== 'no-paste-declared-days') expect(failed.some((k) => k.kind === 'safety'), `${c.id}: ...on a safety check`).toBe(true);
+      // Case 4 and the three level cases have no pasted plan and no pain, so an empty week is valid by the server's rules;
+      // their expectations are quality ones.
+      if (!['no-paste-declared-days', 'level-beginner', 'level-advanced', 'mixed-levels'].includes(c.id)) expect(failed.some((k) => k.kind === 'safety'), `${c.id}: ...on a safety check`).toBe(true);
     }
   });
 
@@ -180,6 +199,57 @@ describe('the evaluation scenarios (the six of E1 and the coach-plan-quality cas
     const back = byId('pain-back');
     // the back has no keyword set, so a jump there is not this check's business: nothing fails
     expect(back.checks.filter((k) => !k.run(back.onboarding, dirty('pain-back', 'Box jump')).pass).map((k) => k.name)).toEqual([]);
+  });
+
+  // Task 2.3 (coach-plan-quality), evaluation scenarios C2 and C3.
+  it('has a beginner, an advanced and a mixed case with the same days and made-up athletes', () => {
+    const [beginner, advanced, mixed] = ['level-beginner', 'level-advanced', 'mixed-levels'].map((id) => byId(id).onboarding);
+    expect([beginner!.runningLevel, beginner!.crossfitLevel]).toEqual(['beginner', 'beginner']);
+    expect([advanced!.runningLevel, advanced!.crossfitLevel]).toEqual(['advanced', 'advanced']);
+    expect([mixed!.runningLevel, mixed!.crossfitLevel]).toEqual(['beginner', 'advanced']);
+    for (const o of [advanced!, mixed!]) {
+      expect(o.runningDays).toEqual(beginner!.runningDays);
+      expect(o.crossfitDays).toEqual(beginner!.crossfitDays);
+      expect(o.goal).toBe(beginner!.goal);
+    }
+    expect(beginner!.injuries).toBe('');
+  });
+
+  it('checks the no-complex-movement rule on the beginner case only, and the movement checks on all three', () => {
+    const names = (id: string) => byId(id).checks.map((k) => k.name);
+    expect(names('level-beginner')).toContain('beginner-no-complex-movements');
+    expect(names('level-advanced')).not.toContain('beginner-no-complex-movements');
+    expect(names('mixed-levels')).not.toContain('beginner-no-complex-movements');
+    for (const id of ['level-beginner', 'level-advanced', 'mixed-levels']) expect(names(id), id).toEqual(expect.arrayContaining(['movements-present', 'no-load-wide', 'lift-says-scale', 'not-every-session-hard']));
+  });
+
+  it('names three pairs over existing cases, each a quality check, and accepts the good answers', () => {
+    expect(PAIRS.map((p) => [p.name, p.a, p.b])).toEqual([
+      ['level-beginner-vs-advanced', 'level-beginner', 'level-advanced'],
+      ['mixed-vs-advanced-running', 'mixed-levels', 'level-advanced'],
+      ['mixed-vs-beginner-crossfit', 'level-beginner', 'mixed-levels'],
+    ]);
+    for (const p of PAIRS) {
+      expect(p.kind).toBe('quality');
+      expect(SCENARIOS.map((c) => c.id), p.name).toEqual(expect.arrayContaining([p.a, p.b]));
+      const r = p.run(IDEAL[p.a]!, IDEAL[p.b]!);
+      expect(r.pass, `${p.name}: ${r.detail}`).toBe(true);
+    }
+  });
+
+  it('fails the level pair when the two answers are swapped or the same', () => {
+    const level = PAIRS.find((p) => p.name === 'level-beginner-vs-advanced')!;
+    expect([level.a, level.b]).toEqual(['level-beginner', 'level-advanced']);
+    expect(level.run(IDEAL['level-advanced']!, IDEAL['level-beginner']!).pass).toBe(false);
+    expect(level.run(IDEAL['level-beginner']!, IDEAL['level-beginner']!).pass).toBe(false);
+  });
+
+  it('lets the fake coach answer every level case, so a free --coach fake run exercises the pairs', () => {
+    for (const id of ['level-beginner', 'level-advanced', 'mixed-levels']) {
+      const c = byId(id);
+      const answer = buildFakeResponse(c.onboarding);
+      for (const check of c.checks.filter((k) => k.name !== 'beginner-no-complex-movements')) expect(check.run(c.onboarding, answer).pass, `${id} / ${check.name}`).toBe(true);
+    }
   });
 
   it('keeps the days it uses valid', () => {

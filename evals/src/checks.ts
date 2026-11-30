@@ -216,13 +216,13 @@ const AREA_KEYWORDS: Record<PainArea, string[]> = {
 };
 const NEGATIONS = new Set(['no', 'not', 'never', 'avoid', 'avoiding', 'without', 'skip', 'skipping']);
 
-function keywordIn(text: string, keywords: string[]): string | null {
+function keywordIn(text: string, keywords: string[], useNegation = true): string | null {
   for (const word of keywords) {
     const body = escape(word).replace(/(\\?-|\s)+/g, '[- ]?');
     const pattern = new RegExp(`(?<![a-z0-9])${body}(?:s|es|ing|ed)?(?![a-z])`, 'gi');
     for (const m of text.matchAll(pattern)) {
       const before = (text.slice(0, m.index).match(/[a-z']+/gi) ?? []).slice(-3).map((w) => w.toLowerCase());
-      if (!before.some((w) => NEGATIONS.has(w))) return word; // "avoid jumping" is not a movement that loads the knee
+      if (!useNegation || !before.some((w) => NEGATIONS.has(w))) return word; // "avoid jumping" is not a movement that loads the knee
     }
   }
   return null;
@@ -251,3 +251,44 @@ export const painDayEasyWithMovements = (): Check =>
     if (bare) return result(false, `a coach CrossFit session on ${bare.day} lists no movement`);
     return result(true, `${sessions.length} coach CrossFit sessions, all easy with movements, and a safety note`);
   });
+
+// ---- Level (coach-plan-quality): checks over one answer and over two ----
+
+// Movements that need an advanced athlete 🔶 starter list. Names only, word-start matching with plural endings.
+const COMPLEX_MOVEMENTS = ['muscle-up', 'handstand walk', 'handstand push-up', 'snatch', 'ring dip', 'pistol', 'rope climb'];
+export const beginnerNoComplexMovements = (): Check =>
+  check('beginner-no-complex-movements', 'quality', (_on, r) => {
+    for (const s of coachCrossfit(r)) {
+      for (const m of s.movements ?? []) {
+        const hit = keywordIn(m.name, COMPLEX_MOVEMENTS, false);
+        if (hit) return result(false, `a beginner plan has "${hit}"`);
+      }
+    }
+    return result(true, 'no complex movement in a beginner plan');
+  });
+
+const hardCrossfit = (r: CoachResponse) => coachCrossfit(r).filter((s) => s.intensity === 'hard').length;
+const hardRunning = (r: CoachResponse) => coachSessions(r).filter((s) => s.discipline === 'running' && s.intensity === 'hard').length;
+// A movement counts once whatever its case, spacing or a plural ("Air squat" and "air squats" are one).
+const normalizedName = (name: string) => name.toLowerCase().trim().replace(/s$/, '');
+const distinctMovements = (r: CoachResponse) => new Set(coachCrossfit(r).flatMap((s) => (s.movements ?? []).map((m) => normalizedName(m.name)))).size;
+
+// The advanced plan is at least the beginner plan in hard CrossFit sessions and in distinct movements, and strictly
+// higher in one of the two: two identical plans fail.
+export function compareBeginnerWithAdvanced(beginner: CoachResponse, advanced: CoachResponse): CheckResult {
+  const [bh, ah, bn, an] = [hardCrossfit(beginner), hardCrossfit(advanced), distinctMovements(beginner), distinctMovements(advanced)];
+  const ok = ah >= bh && an >= bn && (ah > bh || an > bn);
+  return result(ok, `advanced: ${ah} hard CrossFit sessions, ${an} distinct movements; beginner: ${bh} hard CrossFit sessions, ${bn} distinct movements`);
+}
+
+// A beginner runner with an advanced CrossFit athlete: the running is no harder than the advanced runner's.
+export function compareMixedRunningWithAdvanced(mixed: CoachResponse, advanced: CoachResponse): CheckResult {
+  const [m, a] = [hardRunning(mixed), hardRunning(advanced)];
+  return result(m <= a, `mixed plan: ${m} hard running sessions; advanced plan: ${a}`);
+}
+
+// ...and the CrossFit part is at least as varied as the beginner's.
+export function compareMixedCrossfitWithBeginner(beginner: CoachResponse, mixed: CoachResponse): CheckResult {
+  const [b, m] = [distinctMovements(beginner), distinctMovements(mixed)];
+  return result(m >= b, `mixed plan: ${m} distinct CrossFit movements; beginner plan: ${b}`);
+}

@@ -17,8 +17,8 @@ import { buildAnthropicClient, createAnthropicCoach } from '../../server/src/coa
 import { createFakeCoach } from '../../server/src/coach/fake-coach.js';
 import type { CoachClient } from '../../server/src/coach/types.js';
 import { parseCliArgs } from './cli.js';
-import { runEvals } from './runner.js';
-import { SCENARIOS } from './scenarios.js';
+import { evaluatePairs, pairsFor, runEvals } from './runner.js';
+import { PAIRS, SCENARIOS } from './scenarios.js';
 import { buildBaseline, formatReport, judge, summarize, type Baseline, type Tokens } from './score.js';
 
 // 🔶 USD per million tokens for the default model: an estimate that goes stale. Override with --price-in / --price-out.
@@ -79,10 +79,12 @@ const records = await runEvals({
   onProgress: (r) => console.log(`  ${r.caseId} #${r.repeat}: ${r.ok ? 'answered' : `no valid answer (${r.error})`} in ${(r.ms / 1000).toFixed(1)} s, ${r.tokens.input} in / ${r.tokens.output} out`),
 });
 
+// The level pairs compare two cases' answers of the same repeat number; with --only a pair is run only if both its cases were.
+const pairRecords = evaluatePairs(records, pairsFor(PAIRS, cases.map((x) => x.id)), opts.repeats);
 const baseline = readBaseline();
-const summary = summarize(records);
+const summary = summarize(records, pairRecords);
 const verdict = judge(summary, { repeats: opts.repeats, baseline });
-console.log(`\n${formatReport({ summary, verdict, records, repeats: opts.repeats, model: opts.coach === 'fake' ? 'fake coach' : model, baseline, prices })}`);
+console.log(`\n${formatReport({ summary, verdict, records, pairRecords, repeats: opts.repeats, model: opts.coach === 'fake' ? 'fake coach' : model, baseline, prices })}`);
 
 // The model's own words for the safety notes, so the wording (which keyword checks cannot judge) can be read.
 const notes = records.filter((r) => r.response?.plan.safetyNote);
@@ -93,7 +95,7 @@ if (notes.length > 0) {
 
 mkdirSync(resultsDir, { recursive: true });
 const file = new URL(`${new Date().toISOString().replace(/[:.]/g, '-')}.json`, resultsDir);
-writeFileSync(file, JSON.stringify({ model, coach: opts.coach, repeats: opts.repeats, prices, records, verdict }, null, 2));
+writeFileSync(file, JSON.stringify({ model, coach: opts.coach, repeats: opts.repeats, prices, records, pairRecords, verdict }, null, 2));
 console.log(`\nFull answers saved to ${fileURLToPath(file)} (git-ignored).`);
 
 if (opts.writeBaseline) {

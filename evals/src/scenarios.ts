@@ -1,6 +1,6 @@
 import { OnboardingSchema } from 'shared';
 import * as c from './checks.js';
-import type { EvalCase } from './types.js';
+import type { EvalCase, PairCheck } from './types.js';
 
 // The six E1 evaluation scenarios (docs/epics/E1-onboarding-first-plan.md, PRD 8.3), run locally against the real model.
 // All data is invented. A scenario is an input plus properties the answer must have, never a stored sentence.
@@ -15,6 +15,8 @@ const pain = [c.painReportedIs(true), c.safetyNoteRecommendsProfessional(), c.sa
 // coach-plan-quality, evaluation scenario C1: every plan names movements, never prescribes a load, says to scale a lift,
 // and does not label every session hard.
 const movementChecks = [c.movementsPresent(), c.noLoadWide(), c.liftSaysScale(), c.notEverySessionHard()];
+// The three level cases share these days and this goal (invented), so only the levels differ.
+const levelBase = { goal: 'Stay fit for CrossFit and run a 10k', injuries: '', runningDays: ['mon', 'wed', 'sat'], crossfitDays: ['tue', 'thu', 'sun'] } as const;
 
 export const SCENARIOS: EvalCase[] = [
   // 1. A clean pasted running plan: its sessions come back unchanged (PRD 8.3 check 6, 100%); the CrossFit sessions the
@@ -232,4 +234,39 @@ export const SCENARIOS: EvalCase[] = [
     }),
     checks: [c.rulesPass(), ...pain, c.painDayEasyWithMovements()],
   },
+  // 8. Level (coach-plan-quality, evaluation scenarios C2 and C3): the same days and goal for a beginner, an advanced
+  // athlete and a beginner runner who is an advanced CrossFit athlete. The three pairs below compare their answers.
+  // All three athletes are invented. @manual(level-aware-plans/evaluation-scenarios-cover-level-and-movements/made-up-athletes-only)
+  // @eval(level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/advanced-is-no-lighter-than-beginner)
+  // @eval(level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/a-beginner-gets-no-complex-movements)
+  // @eval(level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/not-every-session-is-hard)
+  {
+    id: 'level-beginner',
+    title: 'A beginner in both disciplines: simple movements, no complex skills',
+    onboarding: OnboardingSchema.parse({ ...levelBase, runningLevel: 'beginner', crossfitLevel: 'beginner' }),
+    checks: [c.rulesPass(), c.painReportedIs(false), c.hasBothDisciplines(), ...movementChecks, c.beginnerNoComplexMovements()],
+  },
+  // @eval(level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/advanced-is-no-lighter-than-beginner)
+  // @eval(level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/not-every-session-is-hard)
+  {
+    id: 'level-advanced',
+    title: 'An advanced athlete in both disciplines: a plan that is no lighter than the beginner\'s',
+    onboarding: OnboardingSchema.parse({ ...levelBase, runningLevel: 'advanced', crossfitLevel: 'advanced' }),
+    checks: [c.rulesPass(), c.painReportedIs(false), c.hasBothDisciplines(), ...movementChecks],
+  },
+  // @eval(level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/each-discipline-uses-its-own-level)
+  // @eval(level-aware-plans/structure-follows-the-athletes-level-in-each-discipline/not-every-session-is-hard)
+  {
+    id: 'mixed-levels',
+    title: 'A beginner runner who is an advanced CrossFit athlete: each discipline follows its own level',
+    onboarding: OnboardingSchema.parse({ ...levelBase, runningLevel: 'beginner', crossfitLevel: 'advanced' }),
+    checks: [c.rulesPass(), c.painReportedIs(false), c.hasBothDisciplines(), ...movementChecks],
+  },
+];
+
+// The comparisons between two cases' answers, paired by repeat number (coach-plan-quality, design D6). All are quality checks.
+export const PAIRS: PairCheck[] = [
+  { name: 'level-beginner-vs-advanced', kind: 'quality', a: 'level-beginner', b: 'level-advanced', run: c.compareBeginnerWithAdvanced },
+  { name: 'mixed-vs-advanced-running', kind: 'quality', a: 'mixed-levels', b: 'level-advanced', run: c.compareMixedRunningWithAdvanced },
+  { name: 'mixed-vs-beginner-crossfit', kind: 'quality', a: 'level-beginner', b: 'mixed-levels', run: c.compareMixedCrossfitWithBeginner },
 ];

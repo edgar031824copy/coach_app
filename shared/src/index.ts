@@ -25,11 +25,22 @@ export const OnboardingSchema = z.object({
   targetEvent: z.object({ name: z.string(), date: z.string() }).nullable().default(null),
 });
 
+// One movement of a CrossFit session (coach-plan-quality, design D1). Shapes only: that a name is not empty, that sets
+// is a whole number of at least 1 and that a session has at most 8 movements are the server's rules (design D2).
+export const MovementSchema = z.object({
+  name: z.string(),
+  sets: z.number().optional(),
+  reps: z.string().optional(), // text, so "max", "5-5-5" and "10 each side" fit
+  timeCap: z.string().optional(), // for example "12 min"
+  note: z.string().optional(),
+});
+
 export const SessionSchema = z.object({
   discipline: z.enum(['running', 'crossfit']),
   description: z.string(),
   intensity: z.enum(['easy', 'moderate', 'hard']),
   source: z.enum(['athlete', 'coach']),
+  movements: z.array(MovementSchema).optional(), // absent on a plan saved before coach-plan-quality
 });
 
 export const PlanDaySchema = z.object({
@@ -81,6 +92,7 @@ export const ApiErrorSchema = z.object({
 export type Day = z.infer<typeof DaySchema>;
 export type Level = z.infer<typeof LevelSchema>;
 export type Onboarding = z.infer<typeof OnboardingSchema>;
+export type Movement = z.infer<typeof MovementSchema>;
 export type Session = z.infer<typeof SessionSchema>;
 export type PlanDay = z.infer<typeof PlanDaySchema>;
 export type Plan = z.infer<typeof PlanSchema>;

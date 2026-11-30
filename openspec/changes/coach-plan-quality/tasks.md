@@ -1,6 +1,6 @@
 ## 1. Server and shared (first build PR)
 
-- [ ] 1.1 Add the movement contract and check that the model-facing schema accepts it.
+- [x] 1.1 Add the movement contract and check that the model-facing schema accepts it.
   - Done when: `shared/` exports `MovementSchema` and the optional `movements` list on `SessionSchema` as structural shapes only (design D1); the response format built from the schema is accepted by the SDK helper with the optional field, or the `nullish()` fallback of design D1 is applied and noted; `npm run typecheck` and the existing tests still pass.
   - Test plan: schema tests: a session with a valid list and an old session without the field both parse; a real-SDK test with a fake `fetch` (as in E1) shows the request format builds and a response with `movements` parses.
   - Scenarios: `crossfit-movements/a-crossfit-session-can-list-movements/an-old-plan-still-loads`.

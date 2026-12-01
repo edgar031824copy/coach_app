@@ -367,3 +367,103 @@ describe('PlanView: no browser default spacing or markers', () => {
     expect(within(dayItem('Saturday')).getByText('Rest day')).toBeTruthy();
   });
 });
+
+// ---- coach-plan-quality, task 3.2: the movement list and the fixed scale note inside the CrossFit session card ----
+
+describe('PlanView: movements', () => {
+  const cf = (movements: Session['movements'], description = 'Strength and a short piece'): Session => ({ ...s('crossfit', description, 'coach', 'moderate'), ...(movements === undefined ? {} : { movements }) });
+  const NOTE = 'Scale loads to your own numbers.';
+  const three = [
+    { name: 'Goblet squat', sets: 3, reps: '10 each side', note: 'Choose a weight of your own' },
+    { name: 'Push-up', sets: 1, reps: 'max' },
+    { name: 'Row', timeCap: '5 min' },
+  ];
+
+  it('lists the movements of a CrossFit session in the saved order, each with its name @spec(plan-presentation/movements-are-listed-in-the-crossfit-session-card/movements-shown-in-order)', () => {
+    render(<PlanView record={record({ tue: [cf(three)] })} />);
+    const list = within(dayItem('Tuesday')).getByRole('list', { name: 'Movements' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    expect(items.map((li) => within(li).getByText(/Goblet squat|Push-up|Row/).textContent)).toEqual(['Goblet squat', 'Push-up', 'Row']);
+  });
+
+  it('shows sets, reps, time cap and note as text, with "set" for one @spec(plan-presentation/movements-are-listed-in-the-crossfit-session-card/sets-and-reps-read-as-text)', () => {
+    render(<PlanView record={record({ tue: [cf(three)] })} />);
+    const [goblet, pushUp, row] = within(within(dayItem('Tuesday')).getByRole('list', { name: 'Movements' })).getAllByRole('listitem');
+    expect(goblet!.textContent).toContain('3 sets');
+    expect(goblet!.textContent).toContain('10 each side');
+    expect(goblet!.textContent).toContain('Choose a weight of your own');
+    expect(pushUp!.textContent).toContain('1 set');
+    expect(pushUp!.textContent).not.toContain('1 sets');
+    expect(pushUp!.textContent).toContain('max');
+    expect(row!.textContent).toContain('5 min');
+    expect(row!.textContent).not.toMatch(/sets?/);
+  });
+
+  it('shows a movement with only a name as just its name', () => {
+    render(<PlanView record={record({ tue: [cf([{ name: 'Walk' }])] })} />);
+    const [only] = within(within(dayItem('Tuesday')).getByRole('list', { name: 'Movements' })).getAllByRole('listitem');
+    expect(only!.textContent).toBe('Walk');
+  });
+
+  it('shows a plan saved before the change exactly as before: no list, no placeholder, no note @spec(plan-presentation/movements-are-listed-in-the-crossfit-session-card/an-old-plan-renders-as-before)', () => {
+    for (const session of [cf(undefined, 'Old strength piece'), cf([], 'Old strength piece')]) {
+      const { unmount } = render(<PlanView record={record({ tue: [session] })} />);
+      const tue = within(dayItem('Tuesday'));
+      expect(tue.getByText('Old strength piece')).toBeTruthy();
+      expect(tue.getByText('Moderate')).toBeTruthy();
+      expect(tue.queryByRole('list', { name: 'Movements' })).toBeNull();
+      expect(tue.queryByText(NOTE)).toBeNull();
+      unmount();
+    }
+  });
+
+  it('keeps every movement and the whole of a long note in the page, for a session with 8 movements', () => {
+    const longNote = `${'Keep it smooth and stay in control. '.repeat(6)}End.`.slice(0, 200);
+    const eight = Array.from({ length: 8 }, (_, i) => ({ name: `Movement ${i + 1}`, sets: 2, reps: '10', ...(i === 7 ? { note: longNote } : {}) }));
+    render(<PlanView record={record({ tue: [cf(eight)] })} />);
+    const items = within(within(dayItem('Tuesday')).getByRole('list', { name: 'Movements' })).getAllByRole('listitem');
+    expect(items).toHaveLength(8);
+    expect(items[7]!.textContent).toContain(longNote);
+  });
+
+  it('shows the fixed note once in a day card that holds a CrossFit session with movements, near the sessions @spec(plan-presentation/a-fixed-scale-to-your-own-numbers-note/the-note-appears-with-movements)', () => {
+    render(<PlanView record={record({ tue: [cf(three), cf([{ name: 'Row' }], 'A second piece')] })} />);
+    const tue = within(dayItem('Tuesday'));
+    expect(tue.getAllByText(NOTE)).toHaveLength(1);
+    expect(screen.getAllByText(NOTE)).toHaveLength(1);
+  });
+
+  it('shows the fixed note even when none of the plan\'s own text says anything like it @spec(plan-presentation/a-fixed-scale-to-your-own-numbers-note/the-note-does-not-depend-on-the-plan-text)', () => {
+    render(<PlanView record={record({ tue: [cf([{ name: 'Row' }], 'Cardio')] }, { recommendations: ['Sleep well'] })} />);
+    expect(within(dayItem('Tuesday')).getByText(NOTE)).toBeTruthy();
+  });
+
+  it('does not show the note on a running-only day, a rest day, or a CrossFit session without movements @spec(plan-presentation/a-fixed-scale-to-your-own-numbers-note/no-note-without-movements)', () => {
+    render(<PlanView record={record({ mon: [s('running', 'Easy 5 km')], tue: [cf(undefined, 'Old piece')], wed: [cf([], 'Another old piece')] })} />);
+    expect(screen.queryByText(NOTE)).toBeNull();
+    expect(within(dayItem('Thursday')).queryByText(NOTE)).toBeNull();
+  });
+
+  it('shows the note on a day with a run and a CrossFit session with movements, once, beside the combined-load note', () => {
+    render(<PlanView record={record({ thu: [s('running', 'Tempo 6 km'), cf([{ name: 'Row' }])] }, { notes: { thu: 'Run first, CrossFit later.' } })} />);
+    const thu = within(dayItem('Thursday'));
+    expect(thu.getAllByText(NOTE)).toHaveLength(1);
+    expect(thu.getByText('Run first, CrossFit later.')).toBeTruthy();
+  });
+
+  it('shows a list and the note for a CrossFit session only: a running session never carries movements, and if one did they would not show', () => {
+    const odd: Session = { ...s('running', 'Easy 5 km'), movements: [{ name: 'Jog' }] };
+    render(<PlanView record={record({ mon: [odd] })} />);
+    expect(screen.queryByRole('list', { name: 'Movements' })).toBeNull();
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it('renders movement text as text, never as markup', () => {
+    render(<PlanView record={record({ tue: [cf([{ name: '<img src=x onerror=alert(1)>', note: '<b>bold</b>' }])] })} />);
+    const tue = dayItem('Tuesday');
+    expect(tue.querySelector('img')).toBeNull();
+    expect(tue.querySelector('b')).toBeNull();
+    expect(tue.textContent).toContain('<img src=x onerror=alert(1)>');
+  });
+});

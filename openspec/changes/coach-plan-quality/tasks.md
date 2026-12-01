@@ -38,15 +38,15 @@
 
 ## 3. Client (third build PR)
 
-- [ ] 3.1 Show the owner a screenshot of the new card and get the placement approved.
+- [x] 3.1 Show the owner a screenshot of the new card and get the placement approved.
   - Done when: a real screenshot of a CrossFit session card with 3 movements and with 8 at 360 px (a throwaway page or the dev server with the fake coach) is shown; the owner approves or asks for changes before 3.2 starts.
   - Test plan: manual (`@manual`), recorded in `docs/plan-quality-manual-checks.md`.
   - Scenarios: none: a gate, as in E1b.
-- [ ] 3.2 Render the movement list and the fixed note.
+- [x] 3.2 Render the movement list and the fixed note.
   - Done when: a CrossFit session with movements shows the list (name, sets, reps, time cap, note as text) and each day card that holds such a session shows "Scale loads to your own numbers." once; a plan without movements renders as before; the Playwright checks of E1b (360, 768, 1280 px, no horizontal scroll, axe, focus) pass with the new card; no new dependency.
   - Test plan: component tests with roles and text: three movements in order, sets and reps as text, the old plan unchanged, the note once per day card and absent for running-only and rest days and for a CrossFit session without movements, the note shown when the plan text has no such sentence; Playwright with the fake coach at the three widths, with an 8-movement session and a 200-character note.
   - Scenarios: `plan-presentation/movements-are-listed-in-the-crossfit-session-card/*` (all four), `plan-presentation/a-fixed-scale-to-your-own-numbers-note/*` (all three).
-- [ ] 3.3 Extend the end-to-end journey.
+- [x] 3.3 Extend the end-to-end journey.
   - Done when: the e2e journey with the fake coach builds a plan and sees movements and the note; reloading shows them again; a plan saved before the change (inserted without movements) still shows as before, and the seven days, the rest day and the combined-load note are still shown with movements present.
   - Test plan: Playwright against the e2e stack (mind the cap of 3 coach calls in that stack).
   - Scenarios: `plan-presentation/movements-are-listed-in-the-crossfit-session-card/an-old-plan-renders-as-before`.

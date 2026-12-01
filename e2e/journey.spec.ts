@@ -56,6 +56,12 @@ test('onboarding with a pasted plan, reload, and Plan next week @spec(plan-stora
   await expect(day(page, 'Monday')).toContainText('from your plan'); // the pasted session, labeled as the athlete's
   await expect(day(page, 'Friday')).toContainText('CrossFit');
   await expect(day(page, 'Tuesday')).toContainText('Rest day');
+  // coach-plan-quality: the CrossFit session the coach added lists its movements and the fixed note, and they come back after a reload
+  const movements = day(page, 'Friday').getByRole('list', { name: 'Movements' });
+  await expect(movements.getByRole('listitem')).not.toHaveCount(0);
+  await expect(movements).toContainText('Goblet squat');
+  await expect(day(page, 'Friday')).toContainText('Scale loads to your own numbers.');
+  await expect(day(page, 'Monday').getByRole('list', { name: 'Movements' })).toHaveCount(0); // a pasted running session has none
   expect(await counts()).toEqual({ plans: 1, calls: 1 });
 
   // Reload: the same plan comes back from the database, and the coach is not called again.
@@ -63,6 +69,8 @@ test('onboarding with a pasted plan, reload, and Plan next week @spec(plan-stora
   await expect(plan(page)).toContainText('Week 1 of your running plan');
   await expect(plan(page)).toContainText(`Week of ${thisWeek}`); // the stored week, read back as the same date
   await expect(day(page, 'Wednesday')).toContainText('8 km tempo');
+  await expect(day(page, 'Friday').getByRole('list', { name: 'Movements' })).toContainText('Goblet squat'); // stored and read back with its movements
+  await expect(day(page, 'Friday')).toContainText('Scale loads to your own numbers.');
   expect(await counts()).toEqual({ plans: 1, calls: 1 });
 
   // Plan next week: the form is pre-filled with the next week, and nothing changes until it is submitted.

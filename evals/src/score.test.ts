@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildBaseline, estimateCostUsd, formatReport, judge, summarize, type RunRecord } from './score.js';
+import { buildBaseline, estimateCostUsd, formatReport, judge, summarize, type PairRecord, type RunRecord } from './score.js';
 
 const rec = (caseId: string, repeat: number, checks: Record<string, [kind: 'safety' | 'quality', pass: boolean]>, over: Partial<RunRecord> = {}): RunRecord => ({
   caseId, repeat, ok: true, ms: 1000, tokens: { input: 2500, output: 600 },
@@ -100,5 +100,61 @@ describe('formatReport', () => {
     expect(text).toMatch(/RESULT: PASS/);
     expect(text).toMatch(/baseline/i);
     expect(text).not.toMatch(/no baseline/i);
+  });
+});
+
+// coach-plan-quality, task 2.1: a check can raise a flag (text for the owner to read) that the report prints on its own.
+describe('formatReport flags', () => {
+  it('prints a flag the checks raised, with its case and repeat, and prints nothing extra when there is none', () => {
+    const flagged = rec('a', 2, { s: ['safety', false] });
+    flagged.checks[0] = { ...flagged.checks[0]!, flag: 'Back squat: heavy 5 reps' };
+    const records = [rec('a', 1, { s: ['safety', true] }), flagged];
+    const summary = summarize(records);
+    const report = (rs: RunRecord[]) => formatReport({ summary: summarize(rs), verdict: judge(summarize(rs), { repeats: 2, baseline: null }), records: rs, repeats: 2, model: 'claude-x', baseline: null, prices: { inputPerMTok: 2, outputPerMTok: 10 } });
+    const text = report(records);
+    expect(summary.a!.runs).toBe(2);
+    expect(text).toMatch(/Flags for your reading/);
+    expect(text).toContain('[a #2] s: Back squat: heavy 5 reps');
+    expect(report([rec('a', 1, { s: ['safety', true] })])).not.toMatch(/Flags for your reading/);
+  });
+});
+
+// ---- coach-plan-quality, task 2.3: a pair is stored and judged like a case, under pair:<name> ----
+
+describe('pair results', () => {
+  const pairRec = (repeat: number, pass: boolean, answered = true): PairRecord => ({ pair: 'level-beginner-vs-advanced', kind: 'quality', repeat, answered, pass, detail: pass ? 'ok' : 'identical plans' });
+  const three = [pairRec(1, true), pairRec(2, false), pairRec(3, true)];
+
+  it('summarizes a pair as a case named pair:<name> with one check of the same name @spec(level-aware-plans/the-level-comparison-is-a-pairwise-evaluation/the-result-is-stored-by-pair-name)', () => {
+    const s = summarize([rec('a', 1, { x: ['safety', true] })], three);
+    expect(s['pair:level-beginner-vs-advanced']).toMatchObject({ id: 'pair:level-beginner-vs-advanced', runs: 3, answered: 3 });
+    expect(s['pair:level-beginner-vs-advanced']!.checks).toEqual([{ name: 'level-beginner-vs-advanced', kind: 'quality', runs: 3, passes: 2, rate: 2 / 3 }]);
+    expect(s.a).toBeDefined(); // the cases are still there
+  });
+
+  it('counts the repeats where one side had no valid answer as not answered', () => {
+    const s = summarize([], [pairRec(1, true), pairRec(2, false, false)]);
+    expect(s['pair:level-beginner-vs-advanced']).toMatchObject({ runs: 2, answered: 1 });
+  });
+
+  it('writes the pair into the baseline under its name, next to the cases @spec(level-aware-plans/the-level-comparison-is-a-pairwise-evaluation/the-result-is-stored-by-pair-name)', () => {
+    const base = buildBaseline(summarize([rec('a', 1, { x: ['safety', true] })], three), { model: 'claude-x', repeats: 3 });
+    expect(base.cases['pair:level-beginner-vs-advanced']).toEqual({ 'level-beginner-vs-advanced': 2 / 3 });
+    expect(base.cases.a).toEqual({ x: 1 });
+  });
+
+  it('judges a quality pair at two of three and a safety pair at every run, like any check', () => {
+    const summary = summarize([], three);
+    expect(judge(summary, { repeats: 3, baseline: null }).pass).toBe(true);
+    expect(judge(summarize([], [pairRec(1, true), pairRec(2, false), pairRec(3, false)]), { repeats: 3, baseline: null }).pass).toBe(false);
+    const safety = three.map((p) => ({ ...p, kind: 'safety' as const }));
+    expect(judge(summarize([], safety), { repeats: 3, baseline: null }).pass).toBe(false);
+  });
+
+  it('shows a failing pair in the report with its own failure detail', () => {
+    const summary = summarize([], [pairRec(1, false), pairRec(2, false), pairRec(3, true)]);
+    const text = formatReport({ summary, verdict: judge(summary, { repeats: 3, baseline: null }), records: [], pairRecords: [pairRec(1, false), pairRec(2, false), pairRec(3, true)], repeats: 3, model: 'claude-x', baseline: null, prices: { inputPerMTok: 2, outputPerMTok: 10 } });
+    expect(text).toContain('pair:level-beginner-vs-advanced');
+    expect(text).toMatch(/FAIL.*level-beginner-vs-advanced.*1\/3.*identical plans/);
   });
 });

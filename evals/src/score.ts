@@ -1,7 +1,7 @@
 import type { CoachResponse } from 'shared';
 import type { CheckKind } from './types.js';
 
-export interface CheckRecord { name: string; kind: CheckKind; pass: boolean; detail: string }
+export interface CheckRecord { name: string; kind: CheckKind; pass: boolean; detail: string; flag?: string }
 export interface Tokens { input: number; output: number }
 // One call of the coach for one case. `ok` is false when no valid answer came back (an API error, a refusal, a cut-off
 // or wrong-shaped answer); then every check of the case counts as failed.
@@ -16,11 +16,14 @@ export interface RunRecord {
   response?: CoachResponse;
 }
 
+// One repeat of a pair check. `answered` is false when either case of the pair had no valid answer in that repeat.
+export interface PairRecord { pair: string; kind: CheckKind; repeat: number; answered: boolean; pass: boolean; detail: string }
+
 export interface CheckSummary { name: string; kind: CheckKind; runs: number; passes: number; rate: number }
 export interface CaseSummary { id: string; runs: number; answered: number; checks: CheckSummary[] }
 export type Summary = Record<string, CaseSummary>;
 
-export function summarize(records: RunRecord[]): Summary {
+export function summarize(records: RunRecord[], pairRecords: PairRecord[] = []): Summary {
   const out: Summary = {};
   for (const r of records) {
     const c = (out[r.caseId] ??= { id: r.caseId, runs: 0, answered: 0, checks: [] });
@@ -33,6 +36,16 @@ export function summarize(records: RunRecord[]): Summary {
       if (k.pass) s.passes++;
       s.rate = s.passes / s.runs;
     }
+  }
+  // A pair is summarized like a case, named pair:<name>, with one check of the same name (so the baseline and the judge need no new shape).
+  for (const p of pairRecords) {
+    const c = (out[`pair:${p.pair}`] ??= { id: `pair:${p.pair}`, runs: 0, answered: 0, checks: [{ name: p.pair, kind: p.kind, runs: 0, passes: 0, rate: 0 }] });
+    c.runs++;
+    if (p.answered) c.answered++;
+    const s = c.checks[0]!;
+    s.runs++;
+    if (p.pass) s.passes++;
+    s.rate = s.passes / s.runs;
   }
   return out;
 }
@@ -76,17 +89,21 @@ export interface Prices { inputPerMTok: number; outputPerMTok: number }
 export const estimateCostUsd = (t: Tokens, p: Prices): number => (t.input * p.inputPerMTok + t.output * p.outputPerMTok) / 1_000_000;
 
 // ---- The report printed at the end of a run ----
-export function formatReport(o: { summary: Summary; verdict: Verdict; records: RunRecord[]; repeats: number; model: string; baseline: Baseline | null; prices: Prices }): string {
+export function formatReport(o: { summary: Summary; verdict: Verdict; records: RunRecord[]; pairRecords?: PairRecord[]; repeats: number; model: string; baseline: Baseline | null; prices: Prices }): string {
   const lines: string[] = [`Evals: ${o.model}, ${o.repeats} repeat${o.repeats === 1 ? '' : 's'} per case`, ''];
   for (const c of Object.values(o.summary)) {
     lines.push(`${c.id}  (${c.answered}/${c.runs} runs answered)`);
     for (const k of c.checks) {
       const needed = k.kind === 'safety' ? 1 : qualityNeeded(o.repeats);
       const ok = k.rate >= needed - 1e-9;
-      const firstFailure = o.records.filter((r) => r.caseId === c.id).flatMap((r) => r.checks).find((x) => x.name === k.name && !x.pass);
+      const firstFailure = c.id.startsWith('pair:')
+        ? (o.pairRecords ?? []).find((p) => `pair:${p.pair}` === c.id && !p.pass)
+        : o.records.filter((r) => r.caseId === c.id).flatMap((r) => r.checks).find((x) => x.name === k.name && !x.pass);
       lines.push(`  ${ok ? 'PASS' : 'FAIL'}  [${k.kind}] ${k.name}  ${k.passes}/${k.runs}${!ok && firstFailure ? `  - ${firstFailure.detail}` : ''}`);
     }
   }
+  const flags = o.records.flatMap((r) => r.checks.filter((k) => k.flag !== undefined).map((k) => `  [${r.caseId} #${r.repeat}] ${k.name}: ${k.flag}`));
+  if (flags.length > 0) lines.push('', 'Flags for your reading (the server accepted these plans; a wider check dislikes the text):', ...flags);
   const tokens = o.records.reduce<Tokens>((t, r) => ({ input: t.input + r.tokens.input, output: t.output + r.tokens.output }), { input: 0, output: 0 });
   lines.push('', `Tokens: ${tokens.input} input, ${tokens.output} output over ${o.records.length} calls`);
   lines.push(`Estimated cost: $${estimateCostUsd(tokens, o.prices).toFixed(3)} (at $${o.prices.inputPerMTok}/$${o.prices.outputPerMTok} per million tokens, an estimate)`);

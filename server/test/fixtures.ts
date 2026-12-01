@@ -35,7 +35,7 @@ export const session = (
   intensity,
   source,
   // coach-plan-quality: a coach CrossFit session lists movements, so the builder does too unless a test removes them.
-  ...(discipline === 'crossfit' && source === 'coach' ? { movements: [{ name: 'Air squat', sets: 3, reps: '10' }, { name: 'Push-up', sets: 3, reps: '10' }] } : {}),
+  ...(discipline === 'crossfit' && source === 'coach' ? { movements: [{ name: 'Push-up', sets: 3, reps: '10' }, { name: 'Row', timeCap: '5 min' }] } : {}),
 });
 
 // An onboarding with overrides (days, paste, weeklyTraining ...), parsed so defaults are filled in.

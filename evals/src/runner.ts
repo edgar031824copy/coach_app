@@ -1,7 +1,7 @@
 import { CoachResponseSchema } from 'shared';
 import type { CoachClient } from '../../server/src/coach/types.js';
-import type { CheckRecord, RunRecord, Tokens } from './score.js';
-import type { EvalCase } from './types.js';
+import type { CheckRecord, PairRecord, RunRecord, Tokens } from './score.js';
+import type { EvalCase, PairCheck } from './types.js';
 
 export interface RunOptions {
   coach: CoachClient;
@@ -45,4 +45,30 @@ export async function runEvals(opts: RunOptions): Promise<RunRecord[]> {
     }
   }
   return records;
+}
+
+// The pairs whose two cases were both run: with --only, a pair whose other case was left out cannot be compared.
+export const pairsFor = (pairs: PairCheck[], selectedCaseIds: string[]): PairCheck[] =>
+  pairs.filter((p) => selectedCaseIds.includes(p.a) && selectedCaseIds.includes(p.b));
+
+// Every pair check, for every repeat number: the answers of the two cases with the same repeat number are compared. If
+// either has no valid answer (an error, a refusal, a wrong shape, or it was never run) the pair fails for that repeat.
+export function evaluatePairs(records: RunRecord[], pairs: PairCheck[], repeats: number): PairRecord[] {
+  const answerOf = (caseId: string, repeat: number) => {
+    const r = records.find((x) => x.caseId === caseId && x.repeat === repeat);
+    return r?.ok && r.response ? r.response : null;
+  };
+  const out: PairRecord[] = [];
+  for (const pair of pairs) {
+    for (let repeat = 1; repeat <= repeats; repeat++) {
+      const a = answerOf(pair.a, repeat);
+      const b = answerOf(pair.b, repeat);
+      if (!a || !b) {
+        out.push({ pair: pair.name, kind: pair.kind, repeat, answered: false, pass: false, detail: `no valid answer for ${!a ? pair.a : pair.b} in repeat ${repeat}` });
+        continue;
+      }
+      out.push({ pair: pair.name, kind: pair.kind, repeat, answered: true, ...pair.run(a, b) });
+    }
+  }
+  return out;
 }

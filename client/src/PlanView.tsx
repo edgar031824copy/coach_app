@@ -1,5 +1,5 @@
 import type { Ref } from 'react';
-import { shortDate, type Day, type PlanRecord, type Session } from 'shared';
+import { shortDate, type Day, type Movement, type PlanRecord, type Session } from 'shared';
 import { localDay } from './week.js';
 import { useDeleteControl, type DeletionProps } from './DeleteControl.js';
 import { Alert } from '@/components/ui/alert';
@@ -33,6 +33,24 @@ export interface SwitcherProps {
 // At an end the button stays in the tab order (a real `disabled` would drop focus when the athlete steps onto the last
 // plan): it is aria-disabled and does nothing.
 const ARROW = 'w-11 shrink-0 px-0 pointer-fine:w-9 aria-disabled:opacity-50';
+
+// The fixed words under a day that holds a CrossFit session with movements: they do not come from the model, so the
+// athlete always reads them (coach-plan-quality, design D5).
+const SCALE_NOTE = 'Scale loads to your own numbers.';
+const hasMovements = (session: Session): boolean => session.discipline === 'crossfit' && (session.movements ?? []).length > 0;
+
+// One movement: its name, then its sets, reps and time cap as plain text, then its note on its own line. Text from the
+// coach is rendered as text, and long words and notes wrap.
+function MovementItem({ movement }: { movement: Movement }) {
+  const details = [movement.sets === undefined ? null : `${movement.sets} ${plural(movement.sets, 'set', 'sets')}`, movement.reps, movement.timeCap].filter((x): x is string => !!x);
+  return (
+    <li className="text-sm">
+      <span className="break-words font-semibold">{movement.name}</span>
+      {details.length > 0 && <span className="break-words text-muted-foreground">{' '}{details.join(', ')}</span>}
+      {movement.note && <span className="mt-0.5 block break-words text-muted-foreground">{movement.note}</span>}
+    </li>
+  );
+}
 
 function Stat({ n, label }: { n: number; label: string }) {
   return (
@@ -140,10 +158,16 @@ export function PlanView({ record, headingRef, deletion, switcher }: { record: P
                           <p className="m-0 text-base">
                             <span className="break-words text-base">{session.description}</span> <Badge>{INTENSITY[session.intensity]}</Badge>
                           </p>
+                          {hasMovements(session) && (
+                            <ul aria-label="Movements" className="col-start-2 m-0 mt-2 grid list-none gap-1.5 p-0">
+                              {(session.movements ?? []).map((movement, j) => <MovementItem key={j} movement={movement} />)}
+                            </ul>
+                          )}
                         </li>
                       );
                     })}
                   </ul>
+                  {sessions.some(hasMovements) && <p className="m-0 mt-3 text-sm text-muted-foreground">{SCALE_NOTE}</p>}
                   {day?.combinedLoadNote && <p className="m-0 mt-3 break-words rounded-md bg-secondary px-3 py-2.5 text-sm text-muted-foreground">{day.combinedLoadNote}</p>}
                 </Card>
               )}

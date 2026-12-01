@@ -231,3 +231,48 @@ test('the tab order follows the page from top to bottom @spec(responsive-accessi
   // Never goes back up the page by more than a row (the day buttons of one row share a height).
   for (let i = 1; i < order.length; i++) expect(order[i]!, `stop ${i}`).toBeGreaterThanOrEqual(order[i - 1]! - 4);
 });
+
+// coach-plan-quality, task 3.2: the movement list at the widths people use. The state with 8 movements and a 200-character
+// note is also walked by every layout, target-size and axe check above (it is in STATES).
+test.describe('movements in the CrossFit session card', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test('a session with 8 movements and a 200-character note is whole in the page at 360 px, with no horizontal scroll and no clipped text @spec(plan-presentation/movements-are-listed-in-the-crossfit-session-card/eight-movements-at-360-pixels)', async ({ page }) => {
+    await mockSavedPlan(page, savedPlan({ manyMovements: true }));
+    await page.goto('/');
+    const list = page.getByRole('listitem', { name: 'Wednesday' }).getByRole('list', { name: 'Movements' }); // the day with the 8 movements
+    await expect(list.getByRole('listitem')).toHaveCount(8);
+    expect(await overflow(page)).toBe(0);
+    const note = page.getByText('Keep it smooth and stay in control.', { exact: false }).first();
+    await expect(note).toBeVisible();
+    expect((await note.textContent())!.length).toBeGreaterThanOrEqual(200);
+    // nothing sticks out of its day card or the screen, and no block hides part of its own text
+    const clipped = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('[aria-label="Movements"] *'))
+        .filter((el) => {
+          const right = el.getBoundingClientRect().right;
+          const card = el.closest('li[aria-labelledby^="day-"]')!.getBoundingClientRect().right;
+          return right > card + 0.5 || right > document.documentElement.clientWidth + 0.5 || el.scrollWidth > el.clientWidth + 1;
+        })
+        .map((el) => el.textContent?.slice(0, 30)));
+    expect(clipped).toEqual([]);
+  });
+
+  test('a plan saved before movements existed shows no list, no placeholder and no scale note @spec(plan-presentation/movements-are-listed-in-the-crossfit-session-card/an-old-plan-renders-as-before)', async ({ page }) => {
+    await mockSavedPlan(page, savedPlan({ withoutMovements: true }));
+    await page.goto('/');
+    await expect(page.getByRole('region', { name: 'Your plan' })).toBeVisible();
+    await expect(page.getByText('Upper body strength')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Movements' })).toHaveCount(0);
+    await expect(page.getByText('Scale loads to your own numbers.')).toHaveCount(0);
+  });
+
+  test('the scale note shows once in each day card that has a CrossFit session with movements, and nowhere else @spec(plan-presentation/a-fixed-scale-to-your-own-numbers-note/the-note-appears-with-movements)', async ({ page }) => {
+    await mockSavedPlan(page, savedPlan());
+    await page.goto('/');
+    const note = 'Scale loads to your own numbers.';
+    for (const day of ['Tuesday', 'Wednesday', 'Friday']) await expect(page.getByRole('listitem', { name: day }).getByText(note)).toHaveCount(1);
+    for (const day of ['Monday', 'Thursday', 'Saturday', 'Sunday']) await expect(page.getByRole('listitem', { name: day }).getByText(note)).toHaveCount(0);
+    await expect(page.getByText(note)).toHaveCount(3);
+  });
+});

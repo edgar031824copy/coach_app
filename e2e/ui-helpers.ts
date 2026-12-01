@@ -6,18 +6,23 @@ import type { Page, Route } from '@playwright/test';
 export const WIDTHS = [360, 768, 1280] as const;
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
-const session = (discipline: 'running' | 'crossfit', description: string, intensity: 'easy' | 'moderate' | 'hard', source: 'athlete' | 'coach') => ({ discipline, description, intensity, source });
+type Movement = { name: string; sets?: number; reps?: string; timeCap?: string; note?: string };
+const session = (discipline: 'running' | 'crossfit', description: string, intensity: 'easy' | 'moderate' | 'hard', source: 'athlete' | 'coach', movements?: Movement[]) => ({ discipline, description, intensity, source, ...(movements ? { movements } : {}) });
 
 // A saved plan that exercises every part of the plan view: a safety note, a pasted week, two sessions on a day with a
-// combined-load note, a rest day, suggestions, and (when asked) a 400-character description.
-export function savedPlan(options: { longText?: boolean } = {}) {
+// combined-load note, a rest day, suggestions, CrossFit sessions with movements, and (when asked) a 400-character description,
+// a session with 8 movements and a 200-character note, or a plan saved before movements existed (none of its sessions has any).
+export function savedPlan(options: { longText?: boolean; manyMovements?: boolean; withoutMovements?: boolean } = {}) {
   const long = 'Steady aerobic run with strides, keep the effort conversational and stay relaxed through the shoulders. '.repeat(4).trim().slice(0, 400);
+  const longNote = 'Keep it smooth and stay in control. '.repeat(6).slice(0, 200);
+  const eight: Movement[] = Array.from({ length: 8 }, (_, i) => ({ name: `Movement ${i + 1}`, sets: 3, reps: '10 each side', ...(i === 7 ? { note: longNote } : {}) }));
+  const withMovements = (list: Movement[]) => (options.withoutMovements ? undefined : list);
   const sessions: Record<string, ReturnType<typeof session>[]> = {
     mon: [session('running', options.longText ? long : '5 km easy', 'easy', 'athlete')],
-    tue: [session('running', '6 km easy', 'easy', 'athlete'), session('crossfit', 'Gymnastics skill work and light conditioning', 'easy', 'coach')],
-    wed: [session('crossfit', 'Upper body strength', 'moderate', 'coach')],
+    tue: [session('running', '6 km easy', 'easy', 'athlete'), session('crossfit', 'Gymnastics skill work and light conditioning', 'easy', 'coach', withMovements([{ name: 'Ring row', sets: 3, reps: '8' }, { name: 'Plank', timeCap: '45 sec' }]))],
+    wed: [session('crossfit', 'Upper body strength', 'moderate', 'coach', withMovements(options.manyMovements ? eight : [{ name: 'Push-up', sets: 3, reps: 'max' }, { name: 'Dumbbell press', sets: 3, reps: '10', note: 'Choose a weight of your own' }, { name: 'Row', timeCap: '5 min' }]))],
     thu: [session('running', '8 km tempo', 'hard', 'athlete')],
-    fri: [session('crossfit', 'Mixed modal, moderate effort', 'moderate', 'coach')],
+    fri: [session('crossfit', 'Mixed modal, moderate effort', 'moderate', 'coach', withMovements([{ name: 'Air squat', sets: 4, reps: '15' }, { name: 'Bike', timeCap: '10 min' }]))],
     sat: [session('running', 'Long run 11 km, steady easy pace', 'moderate', 'athlete')],
   };
   return {

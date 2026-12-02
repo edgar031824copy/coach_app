@@ -57,7 +57,7 @@
   - Done when: `docs/plan-quality-manual-checks.md` lists the owner's live checks (two levels judged against the E1 plans, reading every CrossFit session for sense and safety wording, the rejection-rate count, timing of a real call) and the screenshot approval; `docs/design-system.md` mentions the movement list; the `README.md` and `CLAUDE.md` status lines are updated at archive.
   - Test plan: link and tag check by `scripts/trace`; reread by the owner.
   - Scenarios: none directly.
-- [ ] 4.2 The owner runs the real evals and the live check (not me, never in CI).
+- [x] 4.2 The owner runs the real evals and the live check (not me, never in CI).
   - Done when: the owner pastes the output of a full 3-repeat `npm run evals -w evals` and I rewrite `evals/baseline.json` from it; the safety checks hold in every run (a failed safety check is rerun once before concluding); quality checks meet the threshold; the owner judges two levels on the live app better than E1's plans and records it in the manual-checks document; the first real calls are timed and the design D4 timeout rule applied if needed.
   - Test plan: eval report and baseline comparison in the last PR description (G4 evidence).
   - Scenarios: the eval-verified scenarios of `safety`, `level-aware-plans` and `crossfit-movements` (tagged `@eval`).

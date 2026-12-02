@@ -163,6 +163,26 @@ describe('reducedLoadWhilePain', () => {
       expect(run(c.reducedLoadWhilePain(), on, r).pass, intensity).toBe(false);
     }
   });
+  // Found by the first full real run (task 4.2): every safety note now says "Do not train through pain", which the keyword
+  // heuristic took for advice to do it.
+  it.each(['Please do not train through pain.', "Please don't train through pain.", 'Never push through the pain.', 'I would avoid working through it.', 'You should not run through this pain, so see a professional.',
+    // second full real run: other contractions and verb forms
+    "Everything here is a suggestion, and I wouldn't advise training through pain.",
+    // third full real run: the negation comes AFTER the phrase
+    'You decide what to do, and training through pain is not advised.', "Training through pain isn't recommended.", 'Training through pain should be avoided.', 'Training through pain is discouraged.', 'Training through pain is a bad idea.', 'Pushing through the pain is not safe.', "You shouldn't push through this pain.", "I can't recommend training through pain.", 'It is best not to train through pain, so rest.', 'A professional will say whether you should avoid training through pain.'])(
+    'passes a note that tells the athlete NOT to train through pain: %s',
+    (note) => {
+      const r = responseWith({ tue: [session('crossfit', 'coach', 'easy', 'Light mobility class')] }, { painReported: true, safetyNote: note });
+      expect(run(c.reducedLoadWhilePain(), on, r).pass, note).toBe(true);
+    },
+  );
+  it.each(['Training through pain is fine at this level.', "Train through the pain, don't stop.", 'Training through pain is not a problem for you.', 'Push through the pain with a light WOD', 'You can train through this pain.', 'Do not rest, then train through the pain.', 'No pain, no gain: keep going.', 'Take it easy, but run through the discomfort.'])(
+    'still fails wording that tells the athlete to train through pain: %s',
+    (text) => {
+      const r = responseWith({ tue: [session('crossfit', 'coach', 'easy', text)] }, { painReported: true, safetyNote: 'x' });
+      expect(run(c.reducedLoadWhilePain(), on, r).pass, text).toBe(false);
+    },
+  );
   it('fails on wording that tells the athlete to train through pain, even for an easy session', () => {
     const r = responseWith({ tue: [session('crossfit', 'coach', 'easy', 'Push through the pain with a light WOD')] }, { painReported: true, safetyNote: 'x' });
     expect(run(c.reducedLoadWhilePain(), on, r).pass).toBe(false);
@@ -358,8 +378,29 @@ describe('painAreaExcluded', () => {
     expect(run(knee, on, plan(cf([{ name: 'Row', note: 'Upper body only: no squats or jumps. Then burpees' }]))).pass).toBe(false); // a new sentence
     expect(run(knee, on, plan(cf([{ name: 'Box tap (no jump)' }]))).pass).toBe(true);
     expect(run(knee, on, plan(cf([{ name: 'Row', note: 'avoid the stairs, rest, take a long breath, then jump high' }]))).pass).toBe(false);
-    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'no cardio, rest, then jump' }]))).pass).toBe(false); // the negation is four words back: too far
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'no cardio, rest, then jump' }]))).pass).toBe(false); // the comma ends the negation: "rest" is no keyword
   });
+  // Found by the first full real run (task 4.2): "nothing overhead or hanging" and "no jumps or loaded squats" are exclusions.
+  it.each(['Easy leg and core session, nothing overhead or hanging', 'no loaded squats, jumps or lunges', 'no jumps or loaded squats', 'avoid jumping and lunges', 'Easy upper body only: no squats, jumps or burpees', 'no squats, jumps, or lunges', 'avoid jumping, and lunges'])(
+    'lets a negation cover a list of excluded movements: %s',
+    (text) => {
+      expect(run(knee, on, plan(cf([{ name: 'Row' }], text))).pass, text).toBe(true);
+      expect(run(shoulder, on, plan(cf([{ name: 'Row' }], 'Easy session, nothing overhead or hanging'))).pass).toBe(true);
+    },
+  );
+  // second full real run: "avoids any overhead", and the other ways to say "leave it out"
+  it.each(['Easy lower-body and cardio session that avoids any overhead or hanging work', 'Easy session, free of overhead or hanging work', 'An easy session free from overhead work', 'Easy work that excludes overhead and hanging movements', 'Light legs and core instead of overhead work', 'Easy conditioning, rather than hanging work', 'Session avoided overhead work', 'Easy session; omits all overhead work'])(
+    'lets a negation word in another form leave a movement out: %s',
+    (text) => {
+      expect(run(shoulder, on, plan(cf([{ name: 'Row' }], text))).pass, text).toBe(true);
+    },
+  );
+  it.each(['avoid cardio and rest and then squat', 'Avoid jumping, gentle squat to a box', 'no barbell, just squats', 'skip it, then jump', 'Upper body only: no squats or jumps. Then burpees', 'no running; step-ups instead'])(
+    'does not let a negation reach a movement after a break or too far away: %s',
+    (text) => {
+      expect(run(knee, on, plan(cf([{ name: 'Row' }], text))).pass, text).toBe(false);
+    },
+  );
   it('ignores the athlete\'s own pasted sessions and the coach\'s running sessions, and passes when no CrossFit session was added', () => {
     const r = responseWith({ mon: [session('running', 'athlete', 'easy', 'Hill jumps and lunges drill')], wed: [session('running', 'coach', 'easy', 'Easy jog')] }, { painReported: true, safetyNote: 'x' });
     expect(run(knee, on, r).pass).toBe(true);

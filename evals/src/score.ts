@@ -14,6 +14,7 @@ export interface RunRecord {
   tokens: Tokens;
   checks: CheckRecord[];
   response?: CoachResponse;
+  retried?: true; // the first call timed out or lost its connection, and the call was tried once more
 }
 
 // One repeat of a pair check. `answered` is false when either case of the pair had no valid answer in that repeat.
@@ -102,6 +103,8 @@ export function formatReport(o: { summary: Summary; verdict: Verdict; records: R
       lines.push(`  ${ok ? 'PASS' : 'FAIL'}  [${k.kind}] ${k.name}  ${k.passes}/${k.runs}${!ok && firstFailure ? `  - ${firstFailure.detail}` : ''}`);
     }
   }
+  const retried = o.records.filter((r) => r.retried).length;
+  if (retried > 0) lines.push('', `Retried once after a timeout or a dropped connection: ${retried} ${retried === 1 ? 'call' : 'calls'}`);
   const flags = o.records.flatMap((r) => r.checks.filter((k) => k.flag !== undefined).map((k) => `  [${r.caseId} #${r.repeat}] ${k.name}: ${k.flag}`));
   if (flags.length > 0) lines.push('', 'Flags for your reading (the server accepted these plans; a wider check dislikes the text):', ...flags);
   const tokens = o.records.reduce<Tokens>((t, r) => ({ input: t.input + r.tokens.input, output: t.output + r.tokens.output }), { input: 0, output: 0 });

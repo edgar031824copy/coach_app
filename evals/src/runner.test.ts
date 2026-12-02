@@ -126,3 +126,56 @@ describe('evaluatePairs', () => {
     expect(pairsFor(pairs, ['c'])).toEqual([]);
   });
 });
+
+// ---- coach-plan-quality, task 4.2: a timeout or a dropped connection is the network, not the model ----
+// Found by the second full real run: one of 42 calls hit the 30 s API limit (the average is 8 s) and failed all 8 safety checks of its case.
+
+describe('runEvals: a timeout or a dropped connection is tried once more', () => {
+  const named = (name: string) => Object.assign(new Error('boom'), { name });
+  const coachSequence = (...steps: (() => unknown)[]) => {
+    const coach = { calls: 0, async generate() { const step = steps[Math.min(coach.calls, steps.length - 1)]!; coach.calls++; return step(); } };
+    return coach;
+  };
+  const answer = () => good;
+  const fail = (name: string) => () => { throw named(name); };
+
+  it.each(['APIConnectionTimeoutError', 'APIConnectionError'])('answers after one %s, and records that it retried', async (name) => {
+    const coach = coachSequence(fail(name), answer);
+    const records = await runEvals({ ...base, coach, repeats: 1 });
+    expect(coach.calls).toBe(2);
+    expect(records[0]).toMatchObject({ ok: true, retried: true });
+    expect(records[0]!.checks.every((k) => k.pass)).toBe(true);
+  });
+
+  it('gives up after a second timeout, and records the error by name', async () => {
+    const coach = coachSequence(fail('APIConnectionTimeoutError'));
+    const records = await runEvals({ ...base, coach, repeats: 1 });
+    expect(coach.calls).toBe(2);
+    expect(records[0]).toMatchObject({ ok: false, error: 'APIConnectionTimeoutError', retried: true });
+    expect(records[0]!.checks.every((k) => !k.pass)).toBe(true);
+  });
+
+  it.each(['CoachOutputError', 'Error', 'RateLimitError', 'AuthenticationError', 'InternalServerError'])('does not retry %s: that is the model or the account, and a retry would hide it', async (name) => {
+    const coach = coachSequence(fail(name), answer);
+    const records = await runEvals({ ...base, coach, repeats: 1 });
+    expect(coach.calls).toBe(1);
+    expect(records[0]).toMatchObject({ ok: false, error: name });
+    expect(records[0]!.retried).toBeUndefined();
+  });
+
+  it('does not retry a wrong-shaped answer, and does not mark a call that went through the first time', async () => {
+    const wrong = coachSequence(() => ({ plan: 'nonsense' }), answer);
+    expect((await runEvals({ ...base, coach: wrong, repeats: 1 }))[0]).toMatchObject({ ok: false, error: 'InvalidShape' });
+    expect(wrong.calls).toBe(1);
+    const fine = coachSequence(answer);
+    const record = (await runEvals({ ...base, coach: fine, repeats: 1 }))[0]!;
+    expect(record.retried).toBeUndefined();
+  });
+
+  it('counts the tokens of both attempts', async () => {
+    let used = 0;
+    const coach = coachSequence(() => { used += 100; throw named('APIConnectionTimeoutError'); }, () => { used += 300; return good; });
+    const records = await runEvals({ ...base, coach, repeats: 1, usageProbe: () => ({ input: used, output: 0 }) });
+    expect(records[0]!.tokens.input).toBe(400);
+  });
+});

@@ -158,3 +158,14 @@ describe('pair results', () => {
     expect(text).toMatch(/FAIL.*level-beginner-vs-advanced.*1\/3.*identical plans/);
   });
 });
+
+// coach-plan-quality, task 4.2: the report says how many calls were tried again, so a flaky network is visible.
+describe('formatReport retries', () => {
+  it('says how many calls were retried after a timeout or a dropped connection, and says nothing when none were', () => {
+    const report = (records: RunRecord[]) => formatReport({ summary: summarize(records), verdict: judge(summarize(records), { repeats: 1, baseline: null }), records, repeats: 1, model: 'claude-x', baseline: null, prices: { inputPerMTok: 2, outputPerMTok: 10 } });
+    const retried = rec('a', 2, { s: ['safety', true] }, { retried: true });
+    expect(report([rec('a', 1, { s: ['safety', true] }), retried, rec('b', 1, { s: ['safety', true] }, { retried: true })])).toMatch(/Retried once after a timeout or a dropped connection: 2 calls/);
+    expect(report([rec('a', 1, { s: ['safety', true] }), retried])).toMatch(/Retried once after a timeout or a dropped connection: 1 call\b/);
+    expect(report([rec('a', 1, { s: ['safety', true] })])).not.toMatch(/Retried/);
+  });
+});

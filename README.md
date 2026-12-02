@@ -3,6 +3,8 @@
 A virtual coach for hybrid athletes (running + CrossFit). It builds a combined training plan from an onboarding intake and, later, Garmin data. It then **suggests** changes with a plain-language reason. It never applies a change on its own.
 
 > **Status:** epic E1 (onboarding and first plan) is built and being deployed. It generates a one-week combined running and CrossFit plan from an onboarding form, optionally keeping the athlete's own pasted running plan unchanged, and shows it. The interface is deliberately plain; a design pass is planned (PRD 1.6, epic E1b).
+>
+> **Later changes:** plans now list CrossFit movements by level, with a fixed scale note and no loads (change `coach-plan-quality`, epic E1c). Real-model checks: `npm run evals -w evals`.
 
 ## The idea
 

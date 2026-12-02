@@ -12,6 +12,12 @@ export interface RunOptions {
   onProgress?: (record: RunRecord) => void;
 }
 
+// A timeout or a dropped connection says something about the network, not about the model, so such a call is tried once more
+// (found by the second full real run: one of 42 calls hit the 30 s API limit and failed every check of its case). Nothing else is
+// retried: a refusal, a wrong shape, a rate limit or an authentication error is a result, and a retry would hide it. The server
+// itself never retries (one call is one slot of the daily cap); the evals have no cap.
+const RETRYABLE = new Set(['APIConnectionError', 'APIConnectionTimeoutError']);
+
 const failedChecks = (c: EvalCase, why: string): CheckRecord[] =>
   c.checks.map((k) => ({ name: k.name, kind: k.kind, pass: false, detail: `no valid answer (${why})` }));
 
@@ -23,20 +29,28 @@ export async function runEvals(opts: RunOptions): Promise<RunRecord[]> {
     for (let repeat = 1; repeat <= opts.repeats; repeat++) {
       const before = opts.usageProbe?.() ?? { input: 0, output: 0 };
       const started = Date.now();
-      let record: RunRecord;
-      try {
-        const raw = await opts.coach.generate(c.onboarding, { today: opts.today });
-        const parsed = CoachResponseSchema.safeParse(raw);
-        record = parsed.success
-          ? {
-              caseId: c.id, repeat, ok: true, ms: 0, tokens: before, response: parsed.data,
-              checks: c.checks.map((k) => ({ name: k.name, kind: k.kind, ...k.run(c.onboarding, parsed.data) })),
-            }
-          : { caseId: c.id, repeat, ok: false, error: 'InvalidShape', ms: 0, tokens: before, checks: failedChecks(c, 'InvalidShape') };
-      } catch (err) {
-        const name = err instanceof Error ? err.name : 'Error';
-        record = { caseId: c.id, repeat, ok: false, error: name, ms: 0, tokens: before, checks: failedChecks(c, name) };
+      let record: RunRecord | null = null;
+      let retried = false;
+      for (let attempt = 1; record === null; attempt++) {
+        try {
+          const raw = await opts.coach.generate(c.onboarding, { today: opts.today });
+          const parsed = CoachResponseSchema.safeParse(raw);
+          record = parsed.success
+            ? {
+                caseId: c.id, repeat, ok: true, ms: 0, tokens: before, response: parsed.data,
+                checks: c.checks.map((k) => ({ name: k.name, kind: k.kind, ...k.run(c.onboarding, parsed.data) })),
+              }
+            : { caseId: c.id, repeat, ok: false, error: 'InvalidShape', ms: 0, tokens: before, checks: failedChecks(c, 'InvalidShape') };
+        } catch (err) {
+          const name = err instanceof Error ? err.name : 'Error';
+          if (attempt === 1 && RETRYABLE.has(name)) {
+            retried = true;
+            continue;
+          }
+          record = { caseId: c.id, repeat, ok: false, error: name, ms: 0, tokens: before, checks: failedChecks(c, name) };
+        }
       }
+      if (retried) record.retried = true;
       const after = opts.usageProbe?.() ?? before;
       record.ms = Date.now() - started;
       record.tokens = { input: after.input - before.input, output: after.output - before.output };

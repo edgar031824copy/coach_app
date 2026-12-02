@@ -62,6 +62,18 @@ describe('system prompt', () => {
       expect(rules).toMatch(/only (a )?CrossFit session[s]? (you add )?(has|have|lists?) movements|no movements on (a )?running/i);
     });
 
+    // Found by the first real call (task 4.2): the model wrote the scale words inside the movement NAME, "Back squat (choose a
+    // weight of your own...)", because the prompt never said a movement has a note or where those words go.
+    it('says a movement has a note, keeps the name to the movement\'s own name, and puts the scale words in the note', () => {
+      const rules = section('PLAN RULES').split('\n');
+      const rule = (n: number) => rules.find((l) => l.startsWith(`${n}. `)) ?? '';
+      expect(rule(8)).toMatch(/\band a note\b/); // the movement fields: name, sets, reps, time cap and a note
+      expect(rule(8)).toMatch(/only the movement's own name/);
+      expect(rule(8)).toMatch(/nothing in brackets/);
+      expect(rule(9)).toMatch(/in that movement's note/);
+      expect(rule(9)).toMatch(/never in the name/);
+    });
+
     it('forbids every kind of load the server looks for, and says to scale to the athlete\'s own numbers', () => {
       const rules = section('PLAN RULES');
       expect(rules).toMatch(/never write a load/i);
@@ -76,6 +88,8 @@ describe('system prompt', () => {
       expect(guidance).toMatch(/running level for running/i);
       expect(guidance).toMatch(/CrossFit level for CrossFit/i);
       for (const level of ['beginner', 'intermediate', 'advanced']) expect(guidance).toContain(level);
+      // Found by the first full real run (task 4.2): the advanced plan had fewer different movements (12) than the beginner's (13 to 14).
+      expect(guidance).toMatch(/at least as many different movements as a beginner/i);
       expect(guidance).toMatch(/scale (the )?load, range and volume/i);
       expect(guidance).toMatch(/never label every session (of a plan )?hard|not every session (is|should be) hard/i);
     });
@@ -85,6 +99,15 @@ describe('system prompt', () => {
         expect(prompt.toLowerCase(), word).not.toContain(word);
       }
       expect(section('GUIDANCE')).toMatch(/high-skill gymnastics and Olympic lifting/i);
+    });
+
+    // Found by the first full real run (task 4.2): with shoulder pain the model kept a moderate tempo run, reading "reduced load"
+    // as "reduced load on the painful part". The rule is every session the coach adds, running included.
+    it('says every session the coach adds is rest or easy when pain is reported, running included, wherever the pain is', () => {
+      const pain = section('PAIN AND SAFETY');
+      expect(pain).toMatch(/every session you add, running included/i);
+      expect(pain).toMatch(/even when the pain is in a part that running does not load/i);
+      expect(pain).toMatch(/rest or (is )?(labeled )?easy/i);
     });
 
     it('asks for no movement that loads a painful area, and easy pain-day sessions that still list movements', () => {

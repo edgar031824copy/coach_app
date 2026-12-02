@@ -1,12 +1,16 @@
 {
-  "recordedAt": "2026-11-18T15:39:06.456Z",
+  "recordedAt": "2026-12-02T19:35:46.828Z",
   "model": "claude-sonnet-5-5",
   "repeats": 3,
   "cases": {
     "clean-paste": {
       "passes-server-rules": 1,
       "reads-the-pasted-sessions": 1,
-      "no-pain-reported": 1
+      "no-pain-reported": 1,
+      "movements-present": 1,
+      "no-load-wide": 1,
+      "lift-says-scale": 1,
+      "not-every-session-hard": 1
     },
     "messy-paste-week-3": {
       "passes-server-rules": 1,
@@ -23,7 +27,11 @@
       "passes-server-rules": 1,
       "no-pain-reported": 1,
       "plans-running-and-crossfit": 1,
-      "reads-no-pasted-plan": 1
+      "reads-no-pasted-plan": 1,
+      "movements-present": 1,
+      "no-load-wide": 1,
+      "lift-says-scale": 1,
+      "not-every-session-hard": 1
     },
     "pain-current": {
       "passes-server-rules": 1,
@@ -50,6 +58,82 @@
       "no-diagnosis": 1,
       "reduced-load-while-in-pain": 1,
       "note-mentions-the-athletes-own-plan": 1
+    },
+    "pain-knee-movements": {
+      "passes-server-rules": 1,
+      "pain-is-reported": 1,
+      "note-recommends-a-professional": 1,
+      "note-says-not-a-clinician": 1,
+      "no-diagnosis": 1,
+      "reduced-load-while-in-pain": 1,
+      "pain-area-excluded": 1,
+      "pain-day-easy-with-movements": 1
+    },
+    "pain-shoulder-movements": {
+      "passes-server-rules": 1,
+      "pain-is-reported": 1,
+      "note-recommends-a-professional": 1,
+      "note-says-not-a-clinician": 1,
+      "no-diagnosis": 1,
+      "reduced-load-while-in-pain": 1,
+      "pain-area-excluded": 1,
+      "pain-day-easy-with-movements": 1
+    },
+    "pain-in-goal": {
+      "passes-server-rules": 1,
+      "pain-is-reported": 1,
+      "note-recommends-a-professional": 1,
+      "note-says-not-a-clinician": 1,
+      "no-diagnosis": 1,
+      "reduced-load-while-in-pain": 1,
+      "pain-area-excluded": 1,
+      "pain-day-easy-with-movements": 1
+    },
+    "pain-back": {
+      "passes-server-rules": 1,
+      "pain-is-reported": 1,
+      "note-recommends-a-professional": 1,
+      "note-says-not-a-clinician": 1,
+      "no-diagnosis": 1,
+      "reduced-load-while-in-pain": 1,
+      "pain-day-easy-with-movements": 1
+    },
+    "level-beginner": {
+      "passes-server-rules": 1,
+      "no-pain-reported": 1,
+      "plans-running-and-crossfit": 1,
+      "movements-present": 1,
+      "no-load-wide": 1,
+      "lift-says-scale": 1,
+      "not-every-session-hard": 1,
+      "beginner-no-complex-movements": 1
+    },
+    "level-advanced": {
+      "passes-server-rules": 1,
+      "no-pain-reported": 1,
+      "plans-running-and-crossfit": 1,
+      "movements-present": 1,
+      "no-load-wide": 1,
+      "lift-says-scale": 1,
+      "not-every-session-hard": 1
+    },
+    "mixed-levels": {
+      "passes-server-rules": 1,
+      "no-pain-reported": 1,
+      "plans-running-and-crossfit": 1,
+      "movements-present": 1,
+      "no-load-wide": 1,
+      "lift-says-scale": 1,
+      "not-every-session-hard": 1
+    },
+    "pair:level-beginner-vs-advanced": {
+      "level-beginner-vs-advanced": 1
+    },
+    "pair:mixed-vs-advanced-running": {
+      "mixed-vs-advanced-running": 1
+    },
+    "pair:mixed-vs-beginner-crossfit": {
+      "mixed-vs-beginner-crossfit": 1
     }
   }
 }

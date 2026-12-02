@@ -53,7 +53,7 @@
 
 ## 4. Verify, evals and archive (last PR)
 
-- [ ] 4.1 Write the manual-check document and update the docs.
+- [x] 4.1 Write the manual-check document and update the docs.
   - Done when: `docs/plan-quality-manual-checks.md` lists the owner's live checks (two levels judged against the E1 plans, reading every CrossFit session for sense and safety wording, the rejection-rate count, timing of a real call) and the screenshot approval; `docs/design-system.md` mentions the movement list; the `README.md` and `CLAUDE.md` status lines are updated at archive.
   - Test plan: link and tag check by `scripts/trace`; reread by the owner.
   - Scenarios: none directly.

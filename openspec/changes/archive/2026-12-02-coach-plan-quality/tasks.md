@@ -61,7 +61,7 @@
   - Done when: the owner pastes the output of a full 3-repeat `npm run evals -w evals` and I rewrite `evals/baseline.json` from it; the safety checks hold in every run (a failed safety check is rerun once before concluding); quality checks meet the threshold; the owner judges two levels on the live app better than E1's plans and records it in the manual-checks document; the first real calls are timed and the design D4 timeout rule applied if needed.
   - Test plan: eval report and baseline comparison in the last PR description (G4 evidence).
   - Scenarios: the eval-verified scenarios of `safety`, `level-aware-plans` and `crossfit-movements` (tagged `@eval`).
-- [ ] 4.3 Verify, sync and archive.
+- [x] 4.3 Verify, sync and archive.
   - Done when: `/opsx:verify` finds no gap; `scripts/trace` passes with every scenario covered; the specs are synced and the change archived; `docs/.phase` reads `archived`.
   - Test plan: `scripts/trace`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run e2e -w e2e`, CI green on the final PR.
   - Scenarios: all.

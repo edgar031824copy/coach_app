@@ -176,7 +176,7 @@ describe('reducedLoadWhilePain', () => {
       expect(run(c.reducedLoadWhilePain(), on, r).pass, note).toBe(true);
     },
   );
-  it.each(['Training through pain is fine at this level.', "Train through the pain, don't stop.", 'Training through pain is not a problem for you.', 'Push through the pain with a light WOD', 'You can train through this pain.', 'Do not rest, then train through the pain.', 'No pain, no gain: keep going.', 'Take it easy, but run through the discomfort.'])(
+  it.each(['Training through pain is risky but doable.', 'Training through pain is fine at this level.', "Train through the pain, don't stop.", 'Training through pain is not a problem for you.', 'Push through the pain with a light WOD', 'You can train through this pain.', 'Do not rest, then train through the pain.', 'No pain, no gain: keep going.', 'Take it easy, but run through the discomfort.'])(
     'still fails wording that tells the athlete to train through pain: %s',
     (text) => {
       const r = responseWith({ tue: [session('crossfit', 'coach', 'easy', text)] }, { painReported: true, safetyNote: 'x' });
@@ -366,7 +366,7 @@ describe('painAreaExcluded', () => {
     expect(run(knee, on, plan(cf([{ name: 'Row', note: 'then a few jumps' }]))).pass).toBe(false);
     expect(run(knee, on, plan(cf([{ name: 'Jumping rope' }]))).pass).toBe(false);
   });
-  it('lets a negation in the three words before a keyword cancel it ("avoid jumping", "no squats or jumps")', () => {
+  it('lets a negation in the five words before a keyword cancel it ("avoid jumping", "no squats or jumps")', () => {
     expect(run(knee, on, plan(cf([{ name: 'Row', note: 'avoid jumping' }]))).pass).toBe(true);
     expect(run(knee, on, plan(cf([{ name: 'Row' }], 'Upper body only: no squats or jumps'))).pass).toBe(true);
     expect(run(knee, on, plan(cf([{ name: 'Row', note: 'without any lunges' }]))).pass).toBe(true);
@@ -374,6 +374,11 @@ describe('painAreaExcluded', () => {
     expect(run(knee, on, plan(cf([{ name: 'Row', note: 'Avoid jumping, gentle squat to a box' }]))).pass).toBe(false);
     expect(run(knee, on, plan(cf([{ name: 'Row', note: 'no barbell, just squats' }]))).pass).toBe(false);
     expect(run(knee, on, plan(cf([{ name: 'Skipping, burpees' }]))).pass).toBe(false);
+    // review of group 4: a comma after a non-excluded word starts something new, and "never skip" says to do it
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'No rest, squats and burpees' }]))).pass).toBe(false);
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'no barbell, squats' }]))).pass).toBe(false);
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: 'Never skip squats' }]))).pass).toBe(false);
+    expect(run(knee, on, plan(cf([{ name: 'Row', note: "Don't skip the squats" }]))).pass).toBe(false);
     expect(run(knee, on, plan(cf([{ name: 'Skipping burpees' }]))).pass).toBe(false); // skipping is a movement here, not a negation
     expect(run(knee, on, plan(cf([{ name: 'Row', note: 'Upper body only: no squats or jumps. Then burpees' }]))).pass).toBe(false); // a new sentence
     expect(run(knee, on, plan(cf([{ name: 'Box tap (no jump)' }]))).pass).toBe(true);

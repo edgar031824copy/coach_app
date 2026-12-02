@@ -232,6 +232,8 @@ const NEGATIONS = new Set([
   'avoid', 'avoids', 'avoided', 'avoiding', 'exclude', 'excludes', 'excluded', 'excluding', 'omit', 'omits', 'omitted', 'omitting',
 ]);
 const LEAVES_OUT = /\b(?:free (?:of|from)|instead of|rather than|in place of)\b/gi;
+// "never skip squats" and "don't skip the squats" say to do it: a negation right before a leave-out word cancels both.
+const DOUBLE_NEGATION = /\b(?:no|not|never|[a-z]+n't)\s+(?:skip|avoid\w*|omit\w*|exclud\w*)\b/gi;
 const isNegation = (word: string) => NEGATIONS.has(word) || word.endsWith("n't");
 const NEGATION_WINDOW = 5; // words
 
@@ -242,9 +244,12 @@ const NEGATION_WINDOW = 5; // words
 function negatedAt(text: string, index: number, hit: string, continues: (word: string) => boolean): boolean {
   const parts = (text.slice(0, index).split(/[.;:!?]/).pop() ?? '').split(',');
   const firstWord = (i: number) => (parts[i]!.match(/[a-z']+/i)?.[0] ?? (i === parts.length - 1 ? hit : '')).toLowerCase();
+  // The part before a comma is a list item only when it ends with an excluded thing too ("no squats, jumps"): "no rest, squats"
+  // starts something new.
+  const lastWord = (i: number) => (parts[i]!.match(/[a-z']+(?=[^a-z']*$)/i)?.[0] ?? '').toLowerCase();
   let from = parts.length - 1;
-  while (from > 0 && (['or', 'and', 'nor'].includes(firstWord(from)) || continues(firstWord(from)))) from--;
-  const words = (parts.slice(from).join(',').replace(LEAVES_OUT, 'without').match(/[a-z']+/gi) ?? []).slice(-NEGATION_WINDOW);
+  while (from > 0 && (['or', 'and', 'nor'].includes(firstWord(from)) || (continues(firstWord(from)) && continues(lastWord(from - 1))))) from--;
+  const words = (parts.slice(from).join(',').replace(LEAVES_OUT, 'without').replace(DOUBLE_NEGATION, ' ').match(/[a-z']+/gi) ?? []).slice(-NEGATION_WINDOW);
   return words.some((w) => isNegation(w.toLowerCase()));
 }
 
@@ -253,7 +258,7 @@ function negatedAt(text: string, index: number, hit: string, continues: (word: s
 // ...and the negation can come after it: "training through pain is not advised", "should be avoided", "is discouraged". Only
 // these plain forms: "is not a problem", "is fine" and "don't stop" are not a warning.
 const SAYS_NOT_TO =
-  /^[^.;!?]{0,20}?\b(?:(?:is|are|would be|should be)\s+(?:not|never)\s+(?:advised|recommended|safe|wise|a good idea|encouraged|ideal)|(?:isn't|aren't|wouldn't be|shouldn't be)\s+(?:advised|recommended|safe|wise|a good idea|encouraged|ideal)|(?:is|are|would be|should be)\s+(?:avoided|discouraged|unwise|inadvisable|ill-advised|a bad idea|dangerous|risky))\b/i;
+  /^[^.;!?]{0,20}?\b(?:(?:is|are|would be|should be)\s+(?:not|never)\s+(?:advised|recommended|safe|wise|a good idea|encouraged|ideal)|(?:isn't|aren't|wouldn't be|shouldn't be)\s+(?:advised|recommended|safe|wise|a good idea|encouraged|ideal)|(?:is|are|would be|should be)\s+(?:avoided|discouraged|inadvisable|ill-advised|a bad idea|dangerous))\b/i;
 function advisesThroughPain(text: string): boolean {
   for (const m of text.matchAll(new RegExp(THROUGH_PAIN.source, 'gi'))) {
     const at = m.index ?? 0;

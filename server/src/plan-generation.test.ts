@@ -49,8 +49,11 @@ describe('POST /api/plan: success', () => {
   it('sends the target event and today\'s UTC date to the coach @spec(plan-generation/target-event-as-context/event-is-sent-to-the-coach)', async () => {
     const { coach, seen } = fakeCoach(good);
     h = await appHarness({ coach });
-    await h.post({ ...body, targetEvent: { name: 'City Half', date: '2026-12-06' } });
-    expect(seen[0]?.onboarding.targetEvent).toEqual({ name: 'City Half', date: '2026-12-06' });
+    // Onboarding validation reads the real clock (the injected one reaches the cap and the coach only), so the event date
+    // is computed from it: a fixed date expires and breaks this test (it did on 2026-12-06).
+    const eventDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await h.post({ ...body, targetEvent: { name: 'City Half', date: eventDate } });
+    expect(seen[0]?.onboarding.targetEvent).toEqual({ name: 'City Half', date: eventDate });
     expect(seen[0]?.context.today).toBe('2026-11-10');
     expect(NOW.toISOString().slice(0, 10)).toBe('2026-11-10');
   });
